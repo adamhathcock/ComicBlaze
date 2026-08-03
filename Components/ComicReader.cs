@@ -4,124 +4,217 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Readers;
 
-namespace ComicBlaze.Components
+namespace ComicBlaze.Components;
+
+public sealed class ComicReader : IComicPageSource, IDisposable
 {
-    public record ComicReaderPage(int Index, string Name, string? Page);
-    public record ComicPageIndex(string Name, bool IsImage);
-    public class ComicReader : IDisposable
+    public const long DefaultPageCacheByteLimit = 64L * 1024 * 1024;
+
+    private readonly Stream _archiveStream;
+    private readonly IArchive _archive;
+    private readonly ComicArchiveIndex _index;
+    private readonly ComicPageCache _pageCache;
+    private readonly SemaphoreSlim _pageLoadLock = new(1, 1);
+    private readonly object _synchronousPageLoadLock = new();
+    private bool _disposed;
+
+    public Func<string, Task>? LoadingPage { get; set; }
+    public Func<string, Task>? LoadedPage { get; set; }
+
+    public IReadOnlyList<ComicPageIndex> Index => _index.Pages;
+
+    public ComicReader(Stream stream, long pageCacheByteLimit = DefaultPageCacheByteLimit)
     {
-        private readonly IArchive _archive;
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageCacheByteLimit);
 
-        private readonly Dictionary<ComicPageIndex, string?> _loadedPages = new ();
-
-        private static readonly string[] ImageExtensions = { ".jpg", ".png", ".jpeg" };
-
-        public Func<string, Task>? LoadingPage { get; set; }
-        public Func<string, Task>? LoadedPage { get; set; }
-
-        public readonly List<ComicPageIndex> Index = new();
-
-        public ComicReader(Stream stream)
+        _archiveStream = stream;
+        _archive = ArchiveFactory.OpenArchive(stream, new ReaderOptions
         {
-            _archive = ArchiveFactory.Open(stream, new ReaderOptions()
+            LeaveStreamOpen = true,
+            ArchiveEncoding = new ArchiveEncoding
             {
-                ArchiveEncoding = new ArchiveEncoding(Encoding.Default, Encoding.Default)
-            });
-            LoadIndex();
+                Default = Encoding.UTF8,
+                Password = Encoding.UTF8,
+            },
+        });
+        _index = new ComicArchiveIndex(_archive);
+        _pageCache = new ComicPageCache(pageCacheByteLimit);
+    }
+
+    public async ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default)
+    {
+        if (index < 0 || index >= Index.Count)
+        {
+            return null;
         }
 
-        private void LoadIndex()
+        return await GetPage(Index[index], cancellationToken);
+    }
+
+    public ComicReaderPage? GetPageByIndexSynchronously(int index)
+    {
+        if (index < 0 || index >= Index.Count)
         {
-            foreach (var archiveEntry in _archive.Entries)
-            {
-                Index.Add(new(archiveEntry.Key, IsImage(archiveEntry))); 
-            }
-            Index.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.Ordinal));
+            return null;
         }
-        
-        public async ValueTask<ComicReaderPage?> GetPageByIndex(int index)
+
+        ThrowIfDisposed();
+        lock (_synchronousPageLoadLock)
         {
-            if (index >= Index.Count || index < 0)
-            {
-                return null;
-            }
-            var key = Index[index];
-            return await GetPage(key);
-        }
-        
-        public async ValueTask<ComicReaderPage?> GetPageByInfo(string name)
-        {
-            var key = Index.FirstOrDefault(x => x.Name == name);
-            if (key is null || key.IsImage)
+            ThrowIfDisposed();
+            var page = Index[index];
+            if (!_index.TryGet(page.Name, out var archiveEntry, out var indexedPage, out var position))
             {
                 return null;
             }
-            return await GetPage(key);
-        }
 
-        public async ValueTask<ComicReaderPage?> GetPage(ComicPageIndex key)
-        {
-            var index = Index.IndexOf(key);
-            if (!_loadedPages.TryGetValue(key, out var page))
+            if (_pageCache.TryGet(indexedPage.Name, out var cachedBytes))
             {
-                var archiveEntry = _archive.Entries
-                    .FirstOrDefault(x => x.Key == key.Name);
-                if (archiveEntry == null)
-                {
-                    return null;
-                }
-                if (LoadingPage is not null)
-                {
-                    await LoadingPage.Invoke(archiveEntry.Key);
-                }
-
-                var memoryStream = new MemoryStream();
-                //has a yield to CopyToAsync to let UI go
-                await CopyToAsync(archiveEntry.OpenEntryStream(), memoryStream, 82 * 1000);
-                page = Convert.ToBase64String(memoryStream.GetBuffer(), 0, (int)memoryStream.Length);
-                _loadedPages.Add(key, page);
-                if (LoadedPage is not null)
-                {
-                    await LoadedPage.Invoke(archiveEntry.Key);
-                }
-                return new(index, archiveEntry.Key, page);
+                return new ComicReaderPage(position, indexedPage.Name, indexedPage.ContentType, cachedBytes);
             }
-            return new(index, key.Name, page); 
+
+            using var pageStream = archiveEntry.OpenEntryStream();
+            using var memoryStream = new MemoryStream();
+            pageStream.CopyTo(memoryStream);
+            var bytes = memoryStream.ToArray();
+            _pageCache.Add(indexedPage.Name, bytes);
+            return new ComicReaderPage(position, indexedPage.Name, indexedPage.ContentType, bytes);
         }
-        
-        private async ValueTask CopyToAsync(Stream source, Stream destination, int bufferSize)
+    }
+
+    public async ValueTask<ComicReaderPage?> GetPageByInfo(string name, CancellationToken cancellationToken = default)
+    {
+        var page = Index.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.Ordinal));
+        return page is null ? null : await GetPage(page, cancellationToken);
+    }
+
+    public async ValueTask<ComicReaderPage?> GetPage(ComicPageIndex page, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ThrowIfDisposed();
+
+        await _pageLoadLock.WaitAsync(cancellationToken);
+        try
         {
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
-            try
+            ThrowIfDisposed();
+            if (!_index.TryGet(page.Name, out var archiveEntry, out var indexedPage, out var position))
             {
-                while (true)
-                {
-                    int bytesRead = await source.ReadAsync(new Memory<byte>(buffer)).ConfigureAwait(false);
-                    if (bytesRead == 0) break;
-                    await destination.WriteAsync(new ReadOnlyMemory<byte>(buffer, 0, bytesRead)).ConfigureAwait(false);
-                    //lets UI thread update
-                    await Task.Yield();    
-                }
+                return null;
             }
-            finally
+
+            if (_pageCache.TryGet(indexedPage.Name, out var cachedBytes))
             {
-                ArrayPool<byte>.Shared.Return(buffer);
+                return new ComicReaderPage(position, indexedPage.Name, indexedPage.ContentType, cachedBytes);
+            }
+
+            return await ExtractPageAsync(archiveEntry, indexedPage, position, cancellationToken);
+        }
+        finally
+        {
+            _pageLoadLock.Release();
+        }
+    }
+
+    private async ValueTask<ComicReaderPage> ExtractPageAsync(
+        IArchiveEntry archiveEntry,
+        ComicPageIndex page,
+        int position,
+        CancellationToken cancellationToken)
+    {
+        var startedLoading = false;
+        try
+        {
+            startedLoading = true;
+            if (LoadingPage is not null)
+            {
+                await LoadingPage.Invoke(page.Name);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            using var pageStream = archiveEntry.OpenEntryStream();
+            using var memoryStream = new MemoryStream();
+            await CopyToAsync(pageStream, memoryStream, 82 * 1024, cancellationToken);
+
+            var bytes = memoryStream.ToArray();
+            _pageCache.Add(page.Name, bytes);
+            return new ComicReaderPage(position, page.Name, page.ContentType, bytes);
+        }
+        finally
+        {
+            if (startedLoading && LoadedPage is not null)
+            {
+                await LoadedPage.Invoke(page.Name);
             }
         }
+    }
 
-        private bool IsImage(IArchiveEntry entry)
+    private static async ValueTask CopyToAsync(
+        Stream source,
+        Stream destination,
+        int bufferSize,
+        CancellationToken cancellationToken)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
+        try
         {
-            return !entry.IsDirectory && ImageExtensions.Any(x => entry.Key.EndsWith(x, StringComparison.OrdinalIgnoreCase));
+            while (true)
+            {
+                var bytesRead = await source.ReadAsync(buffer.AsMemory(0, bufferSize), cancellationToken);
+                if (bytesRead == 0)
+                {
+                    return;
+                }
+
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+                await Task.Yield();
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _pageLoadLock.WaitAsync();
+        try
+        {
+            DisposeCore();
+        }
+        finally
+        {
+            _pageLoadLock.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        DisposeCore();
+    }
+
+    private void DisposeCore()
+    {
+        if (_disposed)
+        {
+            return;
         }
 
-        public void Dispose()
-        {
-            _archive.Dispose();
-        }
+        _disposed = true;
+        _pageCache.Clear();
+        _archive.Dispose();
+        _archiveStream.Dispose();
     }
 }

@@ -1,0 +1,99 @@
+let worker;
+let nextRequestId = 0;
+const pendingRequests = new Map();
+
+function createWorker() {
+    if (worker) {
+        return;
+    }
+
+    worker = new Worker(new URL("./comic-opfs-worker.js", import.meta.url), { type: "module" });
+    worker.addEventListener("message", event => {
+        const { id, result, error } = event.data;
+        const request = pendingRequests.get(id);
+        if (!request) {
+            return;
+        }
+
+        pendingRequests.delete(id);
+        if (error) {
+            request.reject(new Error(error));
+        } else {
+            request.resolve(result);
+        }
+    });
+    worker.addEventListener("error", event => {
+        const error = new Error(event.message || "The comic storage worker stopped unexpectedly.");
+        for (const request of pendingRequests.values()) {
+            request.reject(error);
+        }
+
+        pendingRequests.clear();
+        worker?.terminate();
+        worker = undefined;
+    });
+}
+
+function request(command, ...args) {
+    createWorker();
+    const id = ++nextRequestId;
+    return new Promise((resolve, reject) => {
+        pendingRequests.set(id, { resolve, reject });
+        worker.postMessage({ id, command, args });
+    });
+}
+
+export async function initialize(logLevel) {
+    if (!navigator.storage?.getDirectory) {
+        return { isSupported: false, isPersistent: false, usageBytes: 0, quotaBytes: 0 };
+    }
+
+    return await request("initialize", logLevel);
+}
+
+export async function importComic(fileName, archiveBytes) {
+    return await request("importComic", fileName, archiveBytes);
+}
+
+export async function openComic(comicId) {
+    return await request("openComic", comicId);
+}
+
+export async function getPage(comicId, pageIndex) {
+    return await request("getPage", comicId, pageIndex);
+}
+
+export async function closeComic(comicId) {
+    await request("closeComic", comicId);
+}
+
+export async function listComics() {
+    return await request("listComics");
+}
+
+export async function deleteComic(comicId) {
+    await request("deleteComic", comicId);
+}
+
+export async function getDiagnostics() {
+    return await request("getDiagnostics");
+}
+
+export async function requestPersistentStorage() {
+    return await navigator.storage.persist();
+}
+
+export async function setLogLevel(logLevel) {
+    await request("setLogLevel", logLevel);
+}
+
+export function dispose() {
+    worker?.terminate();
+    worker = undefined;
+    const error = new Error("The comic storage worker was disposed.");
+    for (const request of pendingRequests.values()) {
+        request.reject(error);
+    }
+
+    pendingRequests.clear();
+}

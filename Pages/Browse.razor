@@ -1,0 +1,169 @@
+@page "/browse"
+@inject ComicStorageSettings StorageSettings
+@inject ComicOpfsStorage OpfsStorage
+
+<MudAppBar Elevation="1">
+    <MudText Typo="Typo.h6">Comic Blaze</MudText>
+    <MudSpacer />
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
+</MudAppBar>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="pa-4">
+    <div class="d-flex align-center justify-space-between mb-4">
+        <div>
+            <MudText Typo="Typo.h4">Stored comics</MudText>
+            <MudText Typo="Typo.body1">Comics extracted into this browser's private file system.</MudText>
+        </div>
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Refresh</MudButton>
+    </div>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+    else if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else if (_comics.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">No comics are stored locally.</MudAlert>
+    }
+    else
+    {
+        <MudSimpleTable Hover="true">
+            <thead>
+                <tr>
+                    <th>Comic</th>
+                    <th>Pages</th>
+                    <th>Archive size</th>
+                    <th>Stored</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var comic in _comics)
+                {
+                    <tr>
+                        <td>@comic.Name</td>
+                        <td>@comic.ExtractedPageCount / @comic.Pages.Count</td>
+                        <td>@FormatBytes(comic.ArchiveBytes)</td>
+                        <td>@FormatStoredAt(comic.StoredAt)</td>
+                        <td>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+
+    @if (_selectedComic is not null)
+    {
+        <MudPaper Elevation="1" Class="pa-4 mt-4">
+            <div class="d-flex align-center justify-space-between mb-3">
+                <MudText Typo="Typo.h6">Files in @_selectedComic.Name</MudText>
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CloseFileBrowser">Close</MudButton>
+            </div>
+            <MudSimpleTable Dense="true" Hover="true">
+                <thead>
+                    <tr><th>Stored file</th><th>Type</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>archive</td><td>@FormatBytes(_selectedComic.ArchiveBytes)</td></tr>
+                    @foreach (var page in _selectedComic.Pages)
+                    {
+                        <tr><td>@(page.Name)</td><td>@(page.ContentType)</td></tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private readonly List<StoredComicInfo> _comics = [];
+    private bool _loading;
+    private string? _error;
+    private StoredComicInfo? _selectedComic;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await StorageSettings.InitializeAsync();
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        _loading = true;
+        try
+        {
+            _comics.Clear();
+            _comics.AddRange(await OpfsStorage.ListAsync(StorageSettings.LogLevel));
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task DeleteAsync(StoredComicInfo comic)
+    {
+        _error = null;
+        try
+        {
+            await OpfsStorage.DeleteAsync(comic.Id);
+            _comics.Remove(comic);
+            if (_selectedComic?.Id == comic.Id)
+            {
+                _selectedComic = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void BrowseFiles(StoredComicInfo comic)
+    {
+        _selectedComic = comic;
+    }
+
+    private void CloseFileBrowser()
+    {
+        _selectedComic = null;
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var size = (double)bytes;
+        var unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+
+        return $"{size:0.##} {units[unit]}";
+    }
+
+    private static string FormatStoredAt(string storedAt)
+    {
+        return DateTimeOffset.TryParse(storedAt, out var parsed)
+            ? parsed.ToLocalTime().ToString("g")
+            : storedAt;
+    }
+}

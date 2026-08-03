@@ -1,32 +1,28 @@
-@code
-{ 
-    public RuntimeInfo runtimeInfo = RuntimeInfo.GetInfo();
+@code {
+    private readonly RuntimeInfo _runtimeInfo = RuntimeInfo.GetInfo();
 }
 
-<Paragraph>
-    <Table>
-        <TableBody>
-            <TableRow>
-                <TableRowHeader>Version</TableRowHeader>
-                <TableRowCell>@runtimeInfo.Version</TableRowCell>
-            </TableRow>
-            <TableRow>
-                <TableRowHeader>Framework</TableRowHeader>
-                <TableRowCell>@runtimeInfo.Framework</TableRowCell>
-            </TableRow>
-            <TableRow>
-                <TableRowHeader>Framework Description</TableRowHeader>
-                <TableRowCell>@runtimeInfo.FrameworkDescription</TableRowCell>
-            </TableRow>  
-            <TableRow>
-                <TableRowHeader>Runtime Identifier</TableRowHeader>
-                <TableRowCell>@runtimeInfo.RuntimeIdentifier</TableRowCell>
-            </TableRow>   
-            <TableRow>
-                <TableRowHeader>OS Description</TableRowHeader>
-                <TableRowCell>@runtimeInfo.OSDescription</TableRowCell>
-            </TableRow>
-        </TableBody>
-    </Table>
-
-</Paragraph>
+<MudSimpleTable Dense="true">
+    <tbody>
+        <tr>
+            <th>Version</th>
+            <td>@_runtimeInfo.Version</td>
+        </tr>
+        <tr>
+            <th>Framework</th>
+            <td>@_runtimeInfo.Framework</td>
+        </tr>
+        <tr>
+            <th>Framework Description</th>
+            <td>@_runtimeInfo.FrameworkDescription</td>
+        </tr>
+        <tr>
+            <th>Runtime Identifier</th>
+            <td>@_runtimeInfo.RuntimeIdentifier</td>
+        </tr>
+        <tr>
+            <th>OS Description</th>
+            <td>@_runtimeInfo.OSDescription</td>
+        </tr>
+    </tbody>
+</MudSimpleTable>

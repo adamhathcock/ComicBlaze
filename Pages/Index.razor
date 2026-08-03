@@ -1,103 +1,83 @@
 ﻿@page "/"
-@inherits BaseComponent
 
-@using Tewr.Blazor.FileReader
+<MudAppBar Elevation="1">
+    <MudText Typo="Typo.h6">Comic Blaze</MudText>
+    <MudSpacer />
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Open">Open</MudButton>
+    @if (Reader is not null)
+    {
+        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Home">Home</MudButton>
+        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Previous">Previous</MudButton>
+        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Next">Next</MudButton>
+        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="PagesList">Pages</MudButton>
+    }
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="About">About</MudButton>
+</MudAppBar>
 
-@inject IFileReaderService FileReaderService;
+<MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
+    @if (ComicUrl is not null)
+    {
+        <MudImage Src="@ComicUrl" Alt="@CurrentPage?.Name" Style="display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 104px); object-fit: contain;" />
+    }
+    else if (_loadError is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+    }
+    else
+    {
+        <MudText Typo="Typo.body1">Nothing loaded</MudText>
+    }
+</MudContainer>
 
-
-<Modal @ref="_loadingModal" ShowBackdrop="true">
-    <ModalContent IsCentered="true">
-        <ModalBody>
-            Extracting @_pageInfo ...
-        </ModalBody>
-    </ModalContent>
-</Modal>    
-<Modal @ref="_pagesModal" ShowBackdrop="true">
-    <ModalContent IsCentered="true" Scrollable="true">     
-        <ModalHeader>
-            <ModalTitle>Pages</ModalTitle>
-            <CloseButton />       
-        </ModalHeader>
-        <ModalBody>     
-            @if (_reader != null)
-            {
-                <PageList Pages="_reader.Index" PageClicked="PageClicked"/>
-            }
-        </ModalBody>
-    </ModalContent>
-</Modal>  
-<Modal @ref="_openModal">
-    <ModalContent Centered="true">
-        <ModalHeader>
-            <ModalTitle>Open a file</ModalTitle>
-            <CloseButton />
-        </ModalHeader>
-        <ModalBody>
-            <input type="file" @ref="_inputTypeFileElement" @oninput=ReadFile/> 
-        </ModalBody>
-    </ModalContent>
-</Modal>    
-<Modal @ref="_aboutModal">
-    <ModalContent Centered="true" Size="ModalSize.ExtraLarge" Scrollable="true">
-        <ModalHeader>
-            <ModalTitle>About</ModalTitle>
-            <CloseButton />
-        </ModalHeader>
-        <ModalBody>
-            <About/>
-        </ModalBody>
-    </ModalContent>
-</Modal>
-<Bar
-    Breakpoint="Breakpoint.Desktop"
-    Background="Background.Light"
-    ThemeContrast="ThemeContrast.Light"
->
-    <BarBrand>
-        Comic Blaze
-    </BarBrand>
-    <BarToggler />
-    <BarMenu> 
-        <BarStart>   
-            <BarItem>
-                <BarLink Clicked="Open">Open</BarLink>
-            </BarItem>
-            @if (_reader != null)
-            {
-                <BarItem>
-                    <BarLink Clicked="Home">Home</BarLink>
-                </BarItem>
-                <BarItem>
-                    <BarLink Clicked="Next">Next</BarLink>
-                </BarItem>
-                <BarItem>
-                    <BarLink Clicked="Previous">Previous</BarLink>
-                </BarItem>
-                <BarItem>
-                    <BarLink Clicked="PagesList">Pages List</BarLink>
-                </BarItem>
-            }
-        </BarStart>   
-        <BarEnd>
-            <BarItem>
-                <BarLink Clicked="About">About</BarLink>
-            </BarItem>
-        </BarEnd>
-    </BarMenu>
-</Bar>
-
-@if (_comicBytes is not null)
- {
-     <Figure>
-         <FigureImage Source=@_comicBytes />
-     </Figure>
+@if (_isLoading)
+{
+    <MudOverlay Visible="true" DarkBackground="true">
+        <MudPaper Elevation="8" Class="pa-6">
+            <MudText Typo="Typo.h6">Extracting @_pageInfo ...</MudText>
+        </MudPaper>
+    </MudOverlay>
 }
-else if (_currentInfo is not null)
+
+@if (_showPages)
 {
-    <Card>Invalid file: @_currentInfo.Name</Card>
-} 
-else 
+    <MudOverlay Visible="true" DarkBackground="true">
+        <MudPaper Elevation="8" Class="pa-6" Style="width: min(720px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto;">
+            <div class="d-flex align-center justify-space-between mb-4">
+                <MudText Typo="Typo.h5">Pages</MudText>
+                <MudButton Variant="Variant.Text" OnClick="ClosePages">Close</MudButton>
+            </div>
+            @if (Reader is not null)
+            {
+                <PageList Pages="Reader.Index" PageClicked="PageClicked" />
+            }
+        </MudPaper>
+    </MudOverlay>
+}
+
+@if (_showOpen)
 {
-    <Card>Nothing loaded</Card>
+    <MudOverlay Visible="true" DarkBackground="true">
+        <MudPaper Elevation="8" Class="pa-6" Style="width: min(560px, calc(100vw - 2rem));">
+            <div class="d-flex align-center justify-space-between mb-4">
+                <MudText Typo="Typo.h5">Open a file</MudText>
+                <MudButton Variant="Variant.Text" OnClick="CloseOpen">Close</MudButton>
+            </div>
+            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" />
+        </MudPaper>
+    </MudOverlay>
+}
+
+@if (_showAbout)
+{
+    <MudOverlay Visible="true" DarkBackground="true">
+        <MudPaper Elevation="8" Class="pa-6" Style="width: min(960px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto;">
+            <div class="d-flex align-center justify-space-between mb-4">
+                <MudText Typo="Typo.h5">About</MudText>
+                <MudButton Variant="Variant.Text" OnClick="CloseAbout">Close</MudButton>
+            </div>
+            <About />
+        </MudPaper>
+    </MudOverlay>
 }

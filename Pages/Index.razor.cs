@@ -1,146 +1,270 @@
 using System;
-using System.Linq;
 using System.Threading.Tasks;
-using Blazorise;
 using ComicBlaze.Components;
+using ComicBlaze.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 
-namespace ComicBlaze.Pages
+namespace ComicBlaze.Pages;
+
+public partial class Index : IAsyncDisposable
 {
-    public partial class Index : BaseComponent
+    private const string ArchiveFileTypes = ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.zip,.gz,.bz2,.xz,.lz,.zst";
+
+    private readonly ComicPageNavigator _navigator = new();
+    private string? _pageInfo;
+    private string? _loadError;
+    private BrowserObjectUrlManager? _objectUrls;
+    private bool _isLoading;
+    private bool _showAbout;
+    private bool _showOpen;
+    private bool _showPages;
+    private bool _isReady;
+    private string? _openedStoredComicId;
+
+    private IComicPageSource? Reader => _navigator.Reader;
+
+    private ComicReaderPage? CurrentPage => _navigator.CurrentPage;
+
+    private string? ComicUrl => _objectUrls?.CurrentUrl;
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    [Inject]
+    private ComicStorageSettings StorageSettings { get; set; } = default!;
+
+    [Inject]
+    private ComicOpfsStorage OpfsStorage { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "comic")]
+    public string? StoredComicId { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        private string? _pageInfo;
-        private string? _comicBytes;
-        private ComicReaderPage? _currentInfo;
-
-        private Modal _loadingModal = default!;
-        private Modal _pagesModal = default!;
-        private Modal _openModal = default!;
-        private Modal _aboutModal = default!;
-        private ComicReader? _reader;
-        private ElementReference _inputTypeFileElement;
-
-        public async Task Home()
+        if (firstRender)
         {
-            await LoadPage(0);
+            _objectUrls = new BrowserObjectUrlManager(JS);
+            await _objectUrls.InitializeAsync();
+            await StorageSettings.InitializeAsync();
+            _isReady = true;
+            await OpenRequestedStoredComicAsync();
         }
+    }
 
-        private async Task Next()
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_isReady)
         {
-            await InvokeAsync(() =>
+            await OpenRequestedStoredComicAsync();
+        }
+    }
+
+    public Task Home()
+    {
+        return LoadPage(0);
+    }
+
+    private Task Next()
+    {
+        return LoadPage((CurrentPage?.Index ?? -1) + 1);
+    }
+
+    private Task Previous()
+    {
+        return CurrentPage is null ? Task.CompletedTask : LoadPage(CurrentPage.Index - 1);
+    }
+
+    private Task LoadPage(ComicPageIndex page)
+    {
+        return LoadPageAsync(() => _navigator.LoadAsync(page, DisplayPageAsync));
+    }
+
+    private Task LoadPage(int pageIndex)
+    {
+        return LoadPageAsync(() => _navigator.LoadAsync(pageIndex, DisplayPageAsync));
+    }
+
+    private async Task LoadPageAsync(Func<Task> loadPage)
+    {
+        try
+        {
+            await loadPage();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            _loadError = $"Unable to load this page: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task ReadFile(InputFileChangeEventArgs eventArgs)
+    {
+        await ReleaseCurrentComicAsync();
+        _loadError = null;
+
+        IComicPageSource? reader = null;
+        try
+        {
+            if (StorageSettings.StorageEnabled)
             {
-                StateHasChanged();
-                LoadPage((_currentInfo?.Index ?? 0) + 1);
-            });
-            await Task.Yield();
-        }
-
-        private async Task Previous()
-        {
-            await InvokeAsync(() =>
+                _pageInfo = "archive";
+                _isLoading = true;
+                await InvokeAsync(StateHasChanged);
+                reader = await StoredComicFileLoader.ImportAsync(eventArgs.File, OpfsStorage, StorageSettings.LogLevel);
+                _isLoading = false;
+            }
+            else
             {
-                StateHasChanged();
-                LoadPage((_currentInfo?.Index ?? 0) - 1);
-            });
-            await Task.Yield();
-        }
-        
-        private async ValueTask LoadPage(ComicPageIndex page)
-        {
-            await LoadPage(_reader!.GetPage(page));
-        } 
+                reader = await ComicArchiveFileLoader.OpenAsync(eventArgs.File);
+            }
 
-        private async ValueTask LoadPage(int page)
-        {
-            await LoadPage(_reader!.GetPageByIndex(page));
+            ConfigureReader(reader);
+            await _navigator.ReplaceReaderAsync(reader);
+            reader = null;
+            _openedStoredComicId = null;
+
+            await Home();
+            _showOpen = false;
         }
-        
-        private async ValueTask LoadPage(ValueTask<ComicReaderPage?> loader)
+        catch (Exception ex)
         {
-            if (_reader is not null)
+            Console.Error.WriteLine(ex);
+            _loadError = $"Unable to open archive: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            _isLoading = false;
+            if (reader is not null)
             {
-                StateHasChanged();
-                await Task.Yield();
-                var info = await loader;
-                if (info is null)
-                {
-                    _currentInfo = null;
-                    return;
-                }
-                _currentInfo = info;
-                Console.WriteLine($"Switching bytes to {info.Name}");
-                if (info.Page is null)
-                {
-                    _comicBytes = null;
-                }
-                else
-                {
-                    _comicBytes = $"data:image/jpg;base64,{info.Page}";
-                }
-                StateHasChanged();
-                await Task.Yield();
+                await reader.DisposeAsync();
             }
         }
+    }
 
-        private async Task ReadFile()
+    private void ConfigureReader(IComicPageSource reader)
+    {
+        reader.LoadingPage = async pageName =>
         {
-            var file = (await FileReaderService.CreateReference(_inputTypeFileElement).EnumerateFilesAsync()).FirstOrDefault();
-            if (file is null)
-            {
-                return;
-            }
-            try
-            {
-                var stream = await file.CreateMemoryStreamAsync();
-                _reader = new ComicReader(stream);
-                _reader.LoadingPage = async s =>
-                {
-                    Console.WriteLine($"Loading {s}");
-                    _pageInfo = s;
-                    _loadingModal.Show();
-                    StateHasChanged();
-                    await Task.Yield();
-                    Console.WriteLine($"Loading2 {s}");
-                };
-                _reader.LoadedPage = async s =>
-                {
-                    Console.WriteLine($"Loaded {s}");
-                    _loadingModal.Hide();
-                    StateHasChanged();
-                    await Task.Yield();
-                    Console.WriteLine($"Loaded2 {s}");
-                };
-                await Home();
-                _openModal.Hide();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex);
-            }
+            _pageInfo = pageName;
+            _isLoading = true;
+            await InvokeAsync(StateHasChanged);
+        };
+        reader.LoadedPage = async _ =>
+        {
+            _isLoading = false;
+            await InvokeAsync(StateHasChanged);
+        };
+    }
+
+    private async Task<bool> DisplayPageAsync(ComicReaderPage page, Func<bool> isCurrentRequest)
+    {
+        var objectUrls = _objectUrls
+            ?? throw new InvalidOperationException("The browser image loader is not ready.");
+        var displayed = await objectUrls.ReplaceAsync(page.Bytes, page.ContentType, isCurrentRequest);
+        if (displayed && isCurrentRequest())
+        {
+            _loadError = null;
         }
 
-        private void PagesList()
+        return displayed;
+    }
+
+    private async Task ReleaseCurrentComicAsync()
+    {
+        await _navigator.ReplaceReaderAsync(null);
+        _pageInfo = null;
+        _isLoading = false;
+        if (_objectUrls is not null)
         {
-            _pagesModal.Show();
+            await _objectUrls.RevokeAsync();
         }
-        private void Open()
+    }
+
+    private async Task OpenRequestedStoredComicAsync()
+    {
+        if (string.IsNullOrWhiteSpace(StoredComicId) || StoredComicId == _openedStoredComicId)
         {
-            _openModal.Show();
+            return;
         }
-        private void About()
+
+        IComicPageSource? reader = null;
+        try
         {
-            _aboutModal.Show();
+            _isLoading = true;
+            _pageInfo = "stored archive";
+            await InvokeAsync(StateHasChanged);
+            reader = await OpfsStorage.OpenAsync(StoredComicId, StorageSettings.LogLevel);
+            ConfigureReader(reader);
+            await _navigator.ReplaceReaderAsync(reader);
+            reader = null;
+            _openedStoredComicId = StoredComicId;
+            _loadError = null;
+            await Home();
         }
-        
-        private async Task PageClicked(ComicPageIndex page)
+        catch (Exception ex)
         {
-            _pagesModal.Hide();
-            await InvokeAsync(() =>
+            Console.Error.WriteLine(ex);
+            _loadError = $"Unable to open stored archive: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            _isLoading = false;
+            if (reader is not null)
             {
-                StateHasChanged();
-                LoadPage(page);
-            });
-            await Task.Yield();
+                await reader.DisposeAsync();
+            }
+        }
+    }
+
+    private void PagesList()
+    {
+        _showPages = true;
+    }
+
+    private void Open()
+    {
+        _showOpen = true;
+    }
+
+    private void About()
+    {
+        _showAbout = true;
+    }
+
+    private async Task PageClicked(ComicPageIndex page)
+    {
+        _showPages = false;
+        await LoadPage(page);
+    }
+
+    private void CloseAbout()
+    {
+        _showAbout = false;
+    }
+
+    private void CloseOpen()
+    {
+        _showOpen = false;
+    }
+
+    private void ClosePages()
+    {
+        _showPages = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await ReleaseCurrentComicAsync();
+        await _navigator.DisposeAsync();
+        if (_objectUrls is not null)
+        {
+            await _objectUrls.DisposeAsync();
         }
     }
 }

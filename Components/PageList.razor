@@ -1,12 +1,10 @@
 @code {
-    
     [Parameter]
-    public List<ComicPageIndex> Pages { get; set; } = default!;
+    public IReadOnlyList<ComicPageIndex> Pages { get; set; } = default!;
 
     [Parameter]
     public Func<ComicPageIndex, Task>? PageClicked { get; set; }
-}
-@code {
+
     private async Task Callback(ComicPageIndex page)
     {
         if (PageClicked is not null)
@@ -16,11 +14,9 @@
     }
 }
 
-
-<ListGroup Mode="ListGroupMode.Selectable">     
-    @foreach (var p in Pages)
+<div class="d-flex flex-column">
+    @foreach (var page in Pages)
     {
-        <ListGroupItem Clicked="async () => { await Callback(p); }">@p.Name</ListGroupItem>
+        <MudButton FullWidth="true" Class="justify-start" Variant="Variant.Text" OnClick="@(() => Callback(page))">@(page.Name)</MudButton>
     }
-</ListGroup>
-            
+</div>

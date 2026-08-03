@@ -1,0 +1,15 @@
+<MudThemeProvider />
+<MudPopoverProvider />
+
+<Router AppAssembly="@typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <MudContainer Class="pa-6">
+                <MudAlert Severity="Severity.Warning">That page does not exist.</MudAlert>
+            </MudContainer>
+        </LayoutView>
+    </NotFound>
+</Router>

@@ -1,0 +1,128 @@
+@page "/debug"
+@inject ComicStorageSettings StorageSettings
+@inject ComicOpfsStorage OpfsStorage
+
+<MudAppBar Elevation="1">
+    <MudText Typo="Typo.h6">Comic Blaze</MudText>
+    <MudSpacer />
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
+    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
+</MudAppBar>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="pa-4">
+    <MudText Typo="Typo.h4" GutterBottom="true">Debug settings</MudText>
+    <MudText Typo="Typo.body1" Class="mb-4">Configure persistent comic storage and diagnostic logging.</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudSwitch T="bool" Value="_storageEnabled" ValueChanged="SetStorageEnabledAsync" Color="Color.Primary" Label="Store imported comics in OPFS" />
+        <MudText Typo="Typo.caption">When enabled, imports are extracted by a Web Worker and retained locally for later viewing.</MudText>
+
+        <MudSelect T="ComicLogLevel" Value="_logLevel" ValueChanged="SetLogLevelAsync" Label="Worker log level" Class="mt-4">
+            @foreach (var level in Enum.GetValues<ComicLogLevel>())
+            {
+                <MudSelectItem T="ComicLogLevel" Value="@level">@level</MudSelectItem>
+            }
+        </MudSelect>
+    </MudPaper>
+
+    @if (_diagnostics is not null)
+    {
+        <MudPaper Elevation="1" Class="pa-4">
+            <MudText Typo="Typo.h6" GutterBottom="true">Storage</MudText>
+            <MudSimpleTable Dense="true">
+                <tbody>
+                    <tr><td>OPFS available</td><td>@(_diagnostics.IsSupported ? "Yes" : "No")</td></tr>
+                    <tr><td>Persistent storage granted</td><td>@(_diagnostics.IsPersistent ? "Yes" : "No")</td></tr>
+                    <tr><td>Used</td><td>@FormatBytes(_diagnostics.UsageBytes)</td></tr>
+                    <tr><td>Estimated quota</td><td>@FormatBytes(_diagnostics.QuotaBytes)</td></tr>
+                </tbody>
+            </MudSimpleTable>
+            <MudButton Variant="Variant.Outlined" OnClick="RefreshAsync" Class="mt-4">Refresh storage details</MudButton>
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private bool _storageEnabled;
+    private ComicLogLevel _logLevel;
+    private ComicStorageDiagnostics? _diagnostics;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await StorageSettings.InitializeAsync();
+            _storageEnabled = StorageSettings.StorageEnabled;
+            _logLevel = StorageSettings.LogLevel;
+            await RefreshAsync();
+        }
+    }
+
+    private async Task SetStorageEnabledAsync(bool enabled)
+    {
+        _error = null;
+        try
+        {
+            if (enabled)
+            {
+                await OpfsStorage.RequestPersistentStorageAsync(_logLevel);
+            }
+
+            await StorageSettings.SetStorageEnabledAsync(enabled);
+            _storageEnabled = enabled;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task SetLogLevelAsync(ComicLogLevel logLevel)
+    {
+        _error = null;
+        try
+        {
+            await StorageSettings.SetLogLevelAsync(logLevel);
+            _logLevel = logLevel;
+            await OpfsStorage.SetLogLevelAsync(logLevel);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _error = null;
+        try
+        {
+            _diagnostics = await OpfsStorage.GetDiagnosticsAsync(_logLevel);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var size = (double)bytes;
+        var unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+
+        return $"{size:0.##} {units[unit]}";
+    }
+}
