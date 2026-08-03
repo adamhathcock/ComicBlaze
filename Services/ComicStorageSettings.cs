@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
@@ -18,7 +19,7 @@ public sealed class ComicStorageSettings
 
     public bool StorageEnabled { get; private set; }
 
-    public ComicLogLevel LogLevel { get; private set; } = ComicLogLevel.Warning;
+    public LogLevel LogLevel { get; private set; } = LogLevel.Warning;
 
     public event Action? Changed;
 
@@ -33,7 +34,7 @@ public sealed class ComicStorageSettings
         StorageEnabled = bool.TryParse(storageEnabled, out var enabled) && enabled;
 
         var logLevel = await _javascript.InvokeAsync<string?>("localStorage.getItem", LogLevelKey);
-        if (Enum.TryParse<ComicLogLevel>(logLevel, ignoreCase: true, out var parsedLogLevel))
+        if (Enum.TryParse<LogLevel>(logLevel, ignoreCase: true, out var parsedLogLevel))
         {
             LogLevel = parsedLogLevel;
         }
@@ -48,7 +49,7 @@ public sealed class ComicStorageSettings
         Changed?.Invoke();
     }
 
-    public async Task SetLogLevelAsync(ComicLogLevel logLevel)
+    public async Task SetLogLevelAsync(LogLevel logLevel)
     {
         LogLevel = logLevel;
         await _javascript.InvokeVoidAsync("localStorage.setItem", LogLevelKey, logLevel.ToString());

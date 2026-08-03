@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Restore ComicBlaze packages",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "restore",
+        "${workspaceFolder}/ComicBlaze.csproj"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build ComicBlaze",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/ComicBlaze.csproj",
+        "--no-restore"
+      ],
+      "dependsOn": "Restore ComicBlaze packages",
+      "dependsOrder": "sequence",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Watch ComicBlaze",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "watch",
+        "--project",
+        "${workspaceFolder}/ComicBlaze.csproj",
+        "run",
+        "--launch-profile",
+        "Comicblaze"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Publish ComicBlaze GitHub Pages site",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "${workspaceFolder}/publish.sh"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using ComicBlaze.Components;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
@@ -20,7 +21,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
 
     public bool IsInitialized => _initialized;
 
-    public async Task InitializeAsync(ComicLogLevel logLevel)
+    public async Task InitializeAsync(LogLevel logLevel)
     {
         if (_initialized)
         {
@@ -41,7 +42,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     public async Task<OpfsComicReader> ImportAsync(
         string fileName,
         byte[] archiveBytes,
-        ComicLogLevel logLevel,
+        LogLevel logLevel,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -54,7 +55,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
 
     public async Task<OpfsComicReader> OpenAsync(
         string comicId,
-        ComicLogLevel logLevel,
+        LogLevel logLevel,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(comicId);
@@ -77,7 +78,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         }
     }
 
-    public async Task<IReadOnlyList<StoredComicInfo>> ListAsync(ComicLogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredComicInfo>> ListAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
     {
         await InitializeAsync(logLevel);
         return await Module.InvokeAsync<StoredComicInfo[]>("listComics", cancellationToken);
@@ -88,19 +89,19 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         await Module.InvokeVoidAsync("deleteComic", cancellationToken, comicId);
     }
 
-    public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(ComicLogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
     {
         await InitializeAsync(logLevel);
         return await Module.InvokeAsync<ComicStorageDiagnostics>("getDiagnostics", cancellationToken);
     }
 
-    public async Task<bool> RequestPersistentStorageAsync(ComicLogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<bool> RequestPersistentStorageAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
     {
         await InitializeAsync(logLevel);
         return await Module.InvokeAsync<bool>("requestPersistentStorage", cancellationToken);
     }
 
-    public async Task SetLogLevelAsync(ComicLogLevel logLevel)
+    public async Task SetLogLevelAsync(LogLevel logLevel)
     {
         if (_initialized)
         {

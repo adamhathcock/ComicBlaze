@@ -4,13 +4,15 @@ const storageDirectoryName = "comic-blaze";
 const manifestFileName = "manifest.json";
 const archiveFileName = "archive";
 const pagesDirectoryName = "pages";
-let logLevel = 1;
+let logLevel = 3;
 let assemblyExports;
 
-const logNames = ["error", "warn", "info", "debug", "debug"];
+// Matches Microsoft.Extensions.Logging.LogLevel: Trace=0 through None=6.
+const noneLogLevel = 6;
+const logNames = ["debug", "debug", "info", "warn", "error", "error"];
 
 function log(level, message, details) {
-    if (level > logLevel) {
+    if (logLevel === noneLogLevel || level < logLevel) {
         return;
     }
 
@@ -136,7 +138,7 @@ async function openComic(comicId) {
     const archive = await readFile(comicDirectory, archiveFileName);
     const exports = await getAssemblyExports();
     exports.ComicBlaze.Workers.ComicWorkerExports.OpenArchive(comicId, archive);
-    log(3, `Opened ${manifest.name} from OPFS.`);
+    log(1, `Opened ${manifest.name} from OPFS.`);
     return manifest;
 }
 
@@ -186,7 +188,7 @@ async function listComics() {
             const manifest = await readManifest(handle);
             comics.push(manifest);
         } catch (error) {
-            log(1, `Ignoring unreadable stored comic ${comicId}.`, error);
+            log(3, `Ignoring unreadable stored comic ${comicId}.`, error);
         }
     }
 
@@ -251,7 +253,7 @@ self.addEventListener("message", async event => {
             self.postMessage({ id, result });
         }
     } catch (error) {
-        log(0, `Worker command ${command} failed.`, error);
+        log(4, `Worker command ${command} failed.`, error);
         self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
     }
 });

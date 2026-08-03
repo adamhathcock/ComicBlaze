@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.Logging;
 
 namespace ComicBlaze.Services;
 
@@ -11,7 +12,7 @@ internal static class StoredComicFileLoader
     public static async Task<OpfsComicReader> ImportAsync(
         IBrowserFile file,
         ComicOpfsStorage storage,
-        ComicLogLevel logLevel,
+        LogLevel logLevel,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(file);

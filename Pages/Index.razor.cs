@@ -4,6 +4,7 @@ using ComicBlaze.Components;
 using ComicBlaze.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ComicBlaze.Pages;
@@ -37,6 +38,9 @@ public partial class Index : IAsyncDisposable
 
     [Inject]
     private ComicOpfsStorage OpfsStorage { get; set; } = default!;
+
+    [Inject]
+    private ILogger<Index> Logger { get; set; } = default!;
 
     [SupplyParameterFromQuery(Name = "comic")]
     public string? StoredComicId { get; set; }
@@ -95,7 +99,7 @@ public partial class Index : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
+            Logger.LogError(ex, "Unable to load comic page.");
             _loadError = $"Unable to load this page: {ex.Message}";
             await InvokeAsync(StateHasChanged);
         }
@@ -132,7 +136,7 @@ public partial class Index : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
+            Logger.LogError(ex, "Unable to open archive {FileName}.", eventArgs.File.Name);
             _loadError = $"Unable to open archive: {ex.Message}";
             await InvokeAsync(StateHasChanged);
         }
@@ -208,7 +212,7 @@ public partial class Index : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex);
+            Logger.LogError(ex, "Unable to open stored archive {ComicId}.", StoredComicId);
             _loadError = $"Unable to open stored archive: {ex.Message}";
             await InvokeAsync(StateHasChanged);
         }

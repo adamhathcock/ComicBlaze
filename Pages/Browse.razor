@@ -1,6 +1,7 @@
 @page "/browse"
 @inject ComicStorageSettings StorageSettings
 @inject ComicOpfsStorage OpfsStorage
+@inject ILogger<Browse> Logger
 
 <MudAppBar Elevation="1">
     <MudText Typo="Typo.h6">Comic Blaze</MudText>
@@ -110,6 +111,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Unable to load stored comics.");
             _error = ex.Message;
         }
         finally
@@ -132,6 +134,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Unable to delete stored comic {ComicId}.", comic.Id);
             _error = ex.Message;
         }
     }

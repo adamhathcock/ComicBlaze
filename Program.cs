@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using ComicBlaze.Services;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MudBlazor.Services;
 
 namespace ComicBlaze
@@ -14,6 +15,7 @@ namespace ComicBlaze
         {
             var builder = WebAssemblyHostBuilder.CreateDefault(args);
             builder.RootComponents.Add<App>("#root");
+            builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
             builder.Services.AddMudServices();
             builder.Services.AddScoped<ComicStorageSettings>();

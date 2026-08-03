@@ -1,0 +1,28 @@
+{
+  "[csharp]": {
+    "editor.defaultFormatter": "jetbrains.resharper-code",
+    "editor.formatOnSave": true
+  },
+  "[aspnetcorerazor]": {
+    "editor.defaultFormatter": "jetbrains.resharper-code",
+    "editor.formatOnSave": true
+  },
+  "files.exclude": {
+    "**/bin": true,
+    "**/obj": true,
+    "docs": true,
+    "publish": true
+  },
+  "files.watcherExclude": {
+    "**/bin/**": true,
+    "**/obj/**": true,
+    "docs/**": true,
+    "publish/**": true
+  },
+  "search.exclude": {
+    "**/bin": true,
+    "**/obj": true,
+    "docs": true,
+    "publish": true
+  }
+}
