@@ -26,7 +26,8 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
         IAsyncReader? reader,
         List<ArchivePage>? archivePages,
         Dictionary<string, ComicPageIndex> pagesByName,
-        List<ComicPageIndex> discoveredPages)
+        List<ComicPageIndex> discoveredPages
+    )
     {
         _archive = archive;
         _reader = reader;
@@ -40,7 +41,8 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
     public static Task<ComicArchiveImporter> OpenAsync(
         Stream stream,
         string fileName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
@@ -87,23 +89,33 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
     private static async Task<ComicArchiveImporter> OpenCoreAsync(
         Stream stream,
         string fileName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         IAsyncArchive? archive = null;
         IAsyncReader? reader = null;
         try
         {
             var options = ComicArchiveOptions.CreateReaderOptions(fileName);
-            var information = await ArchiveFactory.GetArchiveInformationAsync(stream, options, cancellationToken);
+            var information = await ArchiveFactory.GetArchiveInformationAsync(
+                stream,
+                options,
+                cancellationToken
+            );
             stream.Position = 0;
             if (information?.SupportsRandomAccess == true)
             {
                 archive = await ArchiveFactory.OpenAsyncArchive(stream, options, cancellationToken);
                 var archivePages = new List<ArchivePage>();
                 var pagesByName = new Dictionary<string, ComicPageIndex>(StringComparer.Ordinal);
-                await foreach (var entry in archive.EntriesAsync.WithCancellation(cancellationToken))
+                await foreach (
+                    var entry in archive.EntriesAsync.WithCancellation(cancellationToken)
+                )
                 {
-                    if (ComicArchiveIndex.TryCreatePage(entry, out var page) && pagesByName.TryAdd(page.Name, page))
+                    if (
+                        ComicArchiveIndex.TryCreatePage(entry, out var page)
+                        && pagesByName.TryAdd(page.Name, page)
+                    )
                     {
                         archivePages.Add(new ArchivePage(page, entry));
                     }
@@ -119,7 +131,13 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
             }
 
             reader = await ReaderFactory.OpenAsyncReader(stream, options, cancellationToken);
-            return new ComicArchiveImporter(null, reader, null, new Dictionary<string, ComicPageIndex>(StringComparer.Ordinal), []);
+            return new ComicArchiveImporter(
+                null,
+                reader,
+                null,
+                new Dictionary<string, ComicPageIndex>(StringComparer.Ordinal),
+                []
+            );
         }
         catch
         {
@@ -169,7 +187,10 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
 
             if (_archivePages is not null)
             {
-                if (!_pagesByName.TryGetValue(discoveredPage.Name, out discoveredPage) || _storedPageIndexes.ContainsKey(discoveredPage.Name))
+                if (
+                    !_pagesByName.TryGetValue(discoveredPage.Name, out discoveredPage)
+                    || _storedPageIndexes.ContainsKey(discoveredPage.Name)
+                )
                 {
                     continue;
                 }
@@ -190,17 +211,24 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
         return null;
     }
 
-    private async Task<ImportedComicPage> ExtractArchivePageAsync(ArchivePage archivePage, CancellationToken cancellationToken)
+    private async Task<ImportedComicPage> ExtractArchivePageAsync(
+        ArchivePage archivePage,
+        CancellationToken cancellationToken
+    )
     {
         using var destination = new MemoryStream();
         await archivePage.Entry.WriteToAsync(
             destination,
             new ExtractionOptions { CheckCrc = true },
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken
+        );
         return CreateImportedPage(archivePage.Page, destination.ToArray());
     }
 
-    private async Task<ImportedComicPage> ExtractReaderPageAsync(ComicPageIndex page, CancellationToken cancellationToken)
+    private async Task<ImportedComicPage> ExtractReaderPageAsync(
+        ComicPageIndex page,
+        CancellationToken cancellationToken
+    )
     {
         using var destination = new MemoryStream();
         await _reader!.WriteEntryToAsync(destination, cancellationToken);
@@ -235,13 +263,23 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
     private static ComicPageIndex[] SortPages(IEnumerable<ComicPageIndex> pages)
     {
         var result = new List<ComicPageIndex>(pages);
-        result.Sort(static (left, right) => NaturalStringComparer.Instance.Compare(left.Name, right.Name));
+        result.Sort(
+            static (left, right) => NaturalStringComparer.Instance.Compare(left.Name, right.Name)
+        );
         return [.. result];
     }
 
     private sealed record ArchivePage(ComicPageIndex Page, IArchiveEntry Entry);
 }
 
-internal sealed record ImportedComicPage(ComicPageIndex Page, int StoredPageIndex, byte[] Bytes, int TotalPages);
+internal sealed record ImportedComicPage(
+    ComicPageIndex Page,
+    int StoredPageIndex,
+    byte[] Bytes,
+    int TotalPages
+);
 
-internal sealed record ComicArchiveImportResult(IReadOnlyList<ComicPageIndex> Pages, IReadOnlyList<int> PageFileIndexes);
+internal sealed record ComicArchiveImportResult(
+    IReadOnlyList<ComicPageIndex> Pages,
+    IReadOnlyList<int> PageFileIndexes
+);

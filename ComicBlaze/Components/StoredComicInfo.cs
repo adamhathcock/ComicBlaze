@@ -9,16 +9,19 @@ public sealed record StoredComicInfo(
     string StoredAt,
     IReadOnlyList<ComicPageIndex> Pages,
     int ExtractedPageCount,
-    IReadOnlyList<int>? PageFileIndexes = null);
+    IReadOnlyList<int>? PageFileIndexes = null
+);
 
 public sealed record ComicImportProgress(
     string Stage,
     string? PageName,
     int CompletedPages,
-    int TotalPages);
+    int TotalPages
+);
 
 public sealed record ComicStorageDiagnostics(
     bool IsSupported,
     bool IsPersistent,
     long UsageBytes,
-    long QuotaBytes);
+    long QuotaBytes
+);

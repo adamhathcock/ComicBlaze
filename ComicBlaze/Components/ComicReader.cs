@@ -31,7 +31,8 @@ public sealed class ComicReader : IComicPageSource
         Stream stream,
         string? fileName = null,
         long pageCacheByteLimit = DefaultPageCacheByteLimit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(pageCacheByteLimit);
@@ -39,7 +40,10 @@ public sealed class ComicReader : IComicPageSource
         return OpenCoreAsync(stream, fileName, pageCacheByteLimit, cancellationToken);
     }
 
-    public async ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default)
+    public async ValueTask<ComicReaderPage?> GetPageByIndex(
+        int index,
+        CancellationToken cancellationToken = default
+    )
     {
         if (index < 0 || index >= Index.Count)
         {
@@ -49,7 +53,10 @@ public sealed class ComicReader : IComicPageSource
         return await GetPage(Index[index], cancellationToken);
     }
 
-    public async ValueTask<ComicReaderPage?> GetPage(ComicPageIndex page, CancellationToken cancellationToken = default)
+    public async ValueTask<ComicReaderPage?> GetPage(
+        ComicPageIndex page,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -64,10 +71,20 @@ public sealed class ComicReader : IComicPageSource
 
             if (_pageCache.TryGet(indexedPage.Name, out var cachedBytes))
             {
-                return new ComicReaderPage(position, indexedPage.Name, indexedPage.ContentType, cachedBytes);
+                return new ComicReaderPage(
+                    position,
+                    indexedPage.Name,
+                    indexedPage.ContentType,
+                    cachedBytes
+                );
             }
 
-            var extractedPage = await ExtractPageAsync(entry, indexedPage, position, cancellationToken);
+            var extractedPage = await ExtractPageAsync(
+                entry,
+                indexedPage,
+                position,
+                cancellationToken
+            );
             _pageCache.Add(indexedPage.Name, extractedPage.Bytes);
             return extractedPage;
         }
@@ -101,7 +118,8 @@ public sealed class ComicReader : IComicPageSource
         Stream stream,
         string? fileName,
         long pageCacheByteLimit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         IAsyncArchive? archive = null;
         try
@@ -109,7 +127,8 @@ public sealed class ComicReader : IComicPageSource
             archive = await ArchiveFactory.OpenAsyncArchive(
                 stream,
                 ComicArchiveOptions.CreateReaderOptions(fileName),
-                cancellationToken);
+                cancellationToken
+            );
             var index = await ComicArchiveIndex.CreateAsync(archive, cancellationToken);
             return new ComicReader(archive, index, pageCacheByteLimit);
         }
@@ -132,13 +151,15 @@ public sealed class ComicReader : IComicPageSource
         IArchiveEntry entry,
         ComicPageIndex page,
         int position,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         await using var pageStream = new MemoryStream();
         await entry.WriteToAsync(
             pageStream,
             new ExtractionOptions { CheckCrc = true },
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken
+        );
         return new ComicReaderPage(position, page.Name, page.ContentType, pageStream.ToArray());
     }
 

@@ -14,7 +14,8 @@ internal static class StoredComicFileLoader
         ComicOpfsStorage storage,
         LogLevel logLevel,
         Func<ComicImportProgress, Task> reportProgress,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(storage);
@@ -22,17 +23,26 @@ internal static class StoredComicFileLoader
 
         var archiveBytes = await ComicArchiveFileLoader.ReadArchiveAsync(file, cancellationToken);
         await reportProgress(new ComicImportProgress("Opening archive", null, 0, 0));
-        var comicId = await storage.BeginImportAsync(file.Name, archiveBytes, logLevel, cancellationToken);
+        var comicId = await storage.BeginImportAsync(
+            file.Name,
+            archiveBytes,
+            logLevel,
+            cancellationToken
+        );
         try
         {
             var completedPages = 0;
             while (await storage.ExtractImportPageAsync(comicId, cancellationToken) is { } page)
             {
                 completedPages++;
-                await reportProgress(new ComicImportProgress("Importing", page.Name, completedPages, page.TotalPages));
+                await reportProgress(
+                    new ComicImportProgress("Importing", page.Name, completedPages, page.TotalPages)
+                );
             }
 
-            await reportProgress(new ComicImportProgress("Finalizing", null, completedPages, completedPages));
+            await reportProgress(
+                new ComicImportProgress("Finalizing", null, completedPages, completedPages)
+            );
             var manifest = await storage.CompleteImportAsync(comicId, cancellationToken);
             return new OpfsComicReader(storage, manifest);
         }

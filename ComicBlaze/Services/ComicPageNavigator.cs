@@ -35,10 +35,18 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
             page = reader.Index[pageIndex];
         }
 
-        return LoadAsync(reader, page.Name, cancellationToken => reader.GetPageByIndex(pageIndex, cancellationToken), displayPage);
+        return LoadAsync(
+            reader,
+            page.Name,
+            cancellationToken => reader.GetPageByIndex(pageIndex, cancellationToken),
+            displayPage
+        );
     }
 
-    public Task LoadAsync(ComicPageIndex page, Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
+    public Task LoadAsync(
+        ComicPageIndex page,
+        Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage
+    )
     {
         ArgumentNullException.ThrowIfNull(page);
 
@@ -50,7 +58,12 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
 
         return reader is null
             ? Task.CompletedTask
-            : LoadAsync(reader, page.Name, cancellationToken => reader.GetPage(page, cancellationToken), displayPage);
+            : LoadAsync(
+                reader,
+                page.Name,
+                cancellationToken => reader.GetPage(page, cancellationToken),
+                displayPage
+            );
     }
 
     public async Task ReplaceReaderAsync(IComicPageSource? reader)
@@ -78,7 +91,8 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         IComicPageSource reader,
         string pageName,
         Func<CancellationToken, ValueTask<ComicReaderPage?>> getPage,
-        Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
+        Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage
+    )
     {
         ArgumentNullException.ThrowIfNull(displayPage);
 
@@ -112,7 +126,10 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
                 return;
             }
 
-            if (await displayPage(page, () => IsCurrentRequest(reader, requestId)) && IsCurrentRequest(reader, requestId))
+            if (
+                await displayPage(page, () => IsCurrentRequest(reader, requestId))
+                && IsCurrentRequest(reader, requestId)
+            )
             {
                 CurrentPage = page;
             }

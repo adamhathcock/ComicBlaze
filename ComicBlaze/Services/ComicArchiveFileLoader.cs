@@ -13,11 +13,16 @@ internal static class ComicArchiveFileLoader
     public static async Task<WorkerComicReader> OpenAsync(IBrowserFile file, IJSRuntime javascript)
     {
         var bytes = await ReadArchiveAsync(file);
-        var module = await javascript.InvokeAsync<IJSObjectReference>("import", "./js/comic-opfs-client.js");
+        var module = await javascript.ImportModuleAsync("./js/comic-opfs-client.js");
         var id = Guid.NewGuid().ToString("N");
         try
         {
-            var index = await module.InvokeAsync<ComicPageIndex[]>("openArchive", id, file.Name, bytes);
+            var index = await module.InvokeBrowserAsync<ComicPageIndex[]>(
+                "openArchive",
+                id,
+                file.Name,
+                bytes
+            );
             return new WorkerComicReader(module, id, index);
         }
         catch
@@ -27,7 +32,10 @@ internal static class ComicArchiveFileLoader
         }
     }
 
-    internal static async Task<byte[]> ReadArchiveAsync(IBrowserFile file, CancellationToken cancellationToken = default)
+    internal static async Task<byte[]> ReadArchiveAsync(
+        IBrowserFile file,
+        CancellationToken cancellationToken = default
+    )
     {
         const int chunkSize = 64 * 1024;
         ArgumentNullException.ThrowIfNull(file);
@@ -48,13 +56,17 @@ internal static class ComicArchiveFileLoader
 internal sealed class WorkerComicReader(
     IJSObjectReference module,
     string id,
-    IReadOnlyList<ComicPageIndex> index) : IComicPageSource
+    IReadOnlyList<ComicPageIndex> index
+) : IComicPageSource
 {
     private bool _disposed;
 
     public IReadOnlyList<ComicPageIndex> Index => index;
 
-    public async ValueTask<ComicReaderPage?> GetPageByIndex(int pageIndex, CancellationToken cancellationToken = default)
+    public async ValueTask<ComicReaderPage?> GetPageByIndex(
+        int pageIndex,
+        CancellationToken cancellationToken = default
+    )
     {
         if (pageIndex < 0 || pageIndex >= Index.Count)
         {
@@ -63,11 +75,19 @@ internal sealed class WorkerComicReader(
 
         ObjectDisposedException.ThrowIf(_disposed, this);
         var page = Index[pageIndex];
-        var bytes = await module.InvokeAsync<byte[]>("getArchivePage", cancellationToken, id, pageIndex);
+        var bytes = await module.InvokeBrowserAsync<byte[]>(
+            "getArchivePage",
+            cancellationToken,
+            id,
+            pageIndex
+        );
         return new ComicReaderPage(pageIndex, page.Name, page.ContentType, bytes);
     }
 
-    public ValueTask<ComicReaderPage?> GetPage(ComicPageIndex page, CancellationToken cancellationToken = default)
+    public ValueTask<ComicReaderPage?> GetPage(
+        ComicPageIndex page,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(page);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -92,7 +112,7 @@ internal sealed class WorkerComicReader(
         _disposed = true;
         try
         {
-            await module.InvokeVoidAsync("closeArchive", id);
+            await module.InvokeBrowserVoidAsync("closeArchive", id);
         }
         finally
         {

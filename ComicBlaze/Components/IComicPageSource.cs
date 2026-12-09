@@ -9,7 +9,13 @@ public interface IComicPageSource : IAsyncDisposable
 {
     IReadOnlyList<ComicPageIndex> Index { get; }
 
-    ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default);
+    ValueTask<ComicReaderPage?> GetPageByIndex(
+        int index,
+        CancellationToken cancellationToken = default
+    );
 
-    ValueTask<ComicReaderPage?> GetPage(ComicPageIndex page, CancellationToken cancellationToken = default);
+    ValueTask<ComicReaderPage?> GetPage(
+        ComicPageIndex page,
+        CancellationToken cancellationToken = default
+    );
 }

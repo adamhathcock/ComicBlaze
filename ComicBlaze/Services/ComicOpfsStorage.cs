@@ -34,11 +34,16 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
                 return;
             }
 
-            _module = await _javascript.InvokeAsync<IJSObjectReference>("import", "./js/comic-opfs-client.js");
-            var diagnostics = await _module.InvokeAsync<ComicStorageDiagnostics>("initialize", (int)logLevel);
+            _module = await _javascript.ImportModuleAsync("./js/comic-opfs-client.js");
+            var diagnostics = await _module.InvokeBrowserAsync<ComicStorageDiagnostics>(
+                "initialize",
+                (int)logLevel
+            );
             if (!diagnostics.IsSupported)
             {
-                throw new NotSupportedException("This browser does not support the Origin Private File System.");
+                throw new NotSupportedException(
+                    "This browser does not support the Origin Private File System."
+                );
             }
 
             _initialized = true;
@@ -63,82 +68,123 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         string fileName,
         byte[] archiveBytes,
         LogLevel logLevel,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         await InitializeAsync(logLevel);
         cancellationToken.ThrowIfCancellationRequested();
-        return await Module.InvokeAsync<string>("beginImport", fileName, archiveBytes);
+        return await Module.InvokeBrowserAsync<string>("beginImport", fileName, archiveBytes);
     }
 
-    internal ValueTask<ComicImportPage?> ExtractImportPageAsync(string comicId, CancellationToken cancellationToken)
+    internal ValueTask<ComicImportPage?> ExtractImportPageAsync(
+        string comicId,
+        CancellationToken cancellationToken
+    )
     {
-        return Module.InvokeAsync<ComicImportPage?>("extractImportPage", cancellationToken, comicId);
+        return Module.InvokeBrowserAsync<ComicImportPage?>(
+            "extractImportPage",
+            cancellationToken,
+            comicId
+        );
     }
 
-    internal ValueTask<StoredComicInfo> CompleteImportAsync(string comicId, CancellationToken cancellationToken)
+    internal ValueTask<StoredComicInfo> CompleteImportAsync(
+        string comicId,
+        CancellationToken cancellationToken
+    )
     {
-        return Module.InvokeAsync<StoredComicInfo>("completeImport", cancellationToken, comicId);
+        return Module.InvokeBrowserAsync<StoredComicInfo>(
+            "completeImport",
+            cancellationToken,
+            comicId
+        );
     }
 
     public async Task AbortImportAsync(string comicId)
     {
         if (_initialized)
         {
-            await Module.InvokeVoidAsync("abortImport", comicId);
+            await Module.InvokeBrowserVoidAsync("abortImport", comicId);
         }
     }
 
     public async Task<OpfsComicReader> OpenAsync(
         string comicId,
         LogLevel logLevel,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(comicId);
 
         await InitializeAsync(logLevel);
-        var manifest = await Module.InvokeAsync<StoredComicInfo>("openComic", cancellationToken, comicId);
+        var manifest = await Module.InvokeBrowserAsync<StoredComicInfo>(
+            "openComic",
+            cancellationToken,
+            comicId
+        );
         return new OpfsComicReader(this, manifest);
     }
 
-    public async Task<byte[]> GetPageAsync(string comicId, int pageIndex, CancellationToken cancellationToken = default)
+    public async Task<byte[]> GetPageAsync(
+        string comicId,
+        int pageIndex,
+        CancellationToken cancellationToken = default
+    )
     {
-        return await Module.InvokeAsync<byte[]>("getPage", cancellationToken, comicId, pageIndex);
+        return await Module.InvokeBrowserAsync<byte[]>(
+            "getPage",
+            cancellationToken,
+            comicId,
+            pageIndex
+        );
     }
 
-    public async Task<IReadOnlyList<StoredComicInfo>> ListAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<StoredComicInfo>> ListAsync(
+        LogLevel logLevel,
+        CancellationToken cancellationToken = default
+    )
     {
         await InitializeAsync(logLevel);
-        return await Module.InvokeAsync<StoredComicInfo[]>("listComics", cancellationToken);
+        return await Module.InvokeBrowserAsync<StoredComicInfo[]>("listComics", cancellationToken);
     }
 
     public async Task DeleteAsync(string comicId, CancellationToken cancellationToken = default)
     {
-        await Module.InvokeVoidAsync("deleteComic", cancellationToken, comicId);
+        await Module.InvokeBrowserVoidAsync("deleteComic", cancellationToken, comicId);
     }
 
-    public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(
+        LogLevel logLevel,
+        CancellationToken cancellationToken = default
+    )
     {
         await InitializeAsync(logLevel);
-        return await Module.InvokeAsync<ComicStorageDiagnostics>("getDiagnostics", cancellationToken);
+        return await Module.InvokeBrowserAsync<ComicStorageDiagnostics>(
+            "getDiagnostics",
+            cancellationToken
+        );
     }
 
-    public async Task<bool> RequestPersistentStorageAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
+    public async Task<bool> RequestPersistentStorageAsync(
+        LogLevel logLevel,
+        CancellationToken cancellationToken = default
+    )
     {
         await InitializeAsync(logLevel);
-        return await Module.InvokeAsync<bool>("requestPersistentStorage", cancellationToken);
+        return await Module.InvokeBrowserAsync<bool>("requestPersistentStorage", cancellationToken);
     }
 
     public async Task SetLogLevelAsync(LogLevel logLevel)
     {
         if (_initialized)
         {
-            await Module.InvokeVoidAsync("setLogLevel", (int)logLevel);
+            await Module.InvokeBrowserVoidAsync("setLogLevel", (int)logLevel);
         }
     }
 
-    private IJSObjectReference Module => _module
-        ?? throw new InvalidOperationException("The OPFS worker has not been initialized.");
+    private IJSObjectReference Module =>
+        _module ?? throw new InvalidOperationException("The OPFS worker has not been initialized.");
 
     public async ValueTask DisposeAsync()
     {
@@ -146,7 +192,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         {
             try
             {
-                await _module.InvokeVoidAsync("dispose");
+                await _module.InvokeBrowserVoidAsync("dispose");
             }
             finally
             {

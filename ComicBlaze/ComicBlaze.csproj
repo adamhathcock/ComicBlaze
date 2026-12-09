@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <BlazorCacheBootResources>false</BlazorCacheBootResources>
@@ -13,9 +12,12 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" PrivateAssets="all" />
+    <PackageReference
+      Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer"
+      Version="11.0.1"
+      PrivateAssets="all"
+    />
     <PackageReference Include="MudBlazor" Version="9.7.0" />
     <PackageReference Include="SharpCompress" Version="0.50.3" />
   </ItemGroup>
-
 </Project>

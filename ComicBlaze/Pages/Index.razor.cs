@@ -11,7 +11,8 @@ namespace ComicBlaze.Pages;
 
 public partial class Index : IAsyncDisposable
 {
-    private const string ArchiveFileTypes = ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.zip,.gz,.bz2,.xz,.lz,.zst";
+    private const string ArchiveFileTypes =
+        ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.zip,.gz,.bz2,.xz,.lz,.zst";
 
     private readonly ComicPageNavigator _navigator = new();
     private string? _pageInfo;
@@ -34,7 +35,8 @@ public partial class Index : IAsyncDisposable
 
     private string? ComicUrl => _objectUrls?.CurrentUrl;
 
-    private double ImportProgressPercent => _importTotal == 0 ? 0 : 100d * _importCompleted / _importTotal;
+    private double ImportProgressPercent =>
+        _importTotal == 0 ? 0 : 100d * _importCompleted / _importTotal;
 
     [Inject]
     private IJSRuntime JS { get; set; } = default!;
@@ -56,8 +58,19 @@ public partial class Index : IAsyncDisposable
         if (firstRender)
         {
             _objectUrls = new BrowserObjectUrlManager(JS);
-            await _objectUrls.InitializeAsync();
-            await StorageSettings.InitializeAsync();
+            try
+            {
+                await _objectUrls.InitializeAsync();
+                await StorageSettings.InitializeAsync();
+            }
+            catch (JSException exception)
+            {
+                Logger.LogError(exception, "Unable to initialize the comic reader.");
+                _loadError = exception.Message;
+                await InvokeAsync(StateHasChanged);
+                return;
+            }
+
             _isReady = true;
             await OpenRequestedStoredComicAsync();
         }
@@ -137,7 +150,8 @@ public partial class Index : IAsyncDisposable
                     eventArgs.File,
                     OpfsStorage,
                     StorageSettings.LogLevel,
-                    ReportImportProgressAsync);
+                    ReportImportProgressAsync
+                );
                 _isImporting = false;
                 _isLoading = false;
             }
@@ -201,7 +215,11 @@ public partial class Index : IAsyncDisposable
     {
         var objectUrls = _objectUrls
             ?? throw new InvalidOperationException("The browser image loader is not ready.");
-        var displayed = await objectUrls.ReplaceAsync(page.Bytes, page.ContentType, isCurrentRequest);
+        var displayed = await objectUrls.ReplaceAsync(
+            page.Bytes,
+            page.ContentType,
+            isCurrentRequest
+        );
         if (displayed && isCurrentRequest())
         {
             _loadError = null;

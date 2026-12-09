@@ -23,7 +23,10 @@ internal static partial class ComicWorkerLibrary
     public static async Task<string> BeginImportAsync(string fileName, byte[] archiveBytes)
     {
         var id = Guid.NewGuid().ToString();
-        var importer = await ComicArchiveImporter.OpenAsync(new MemoryStream(archiveBytes, writable: false), fileName);
+        var importer = await ComicArchiveImporter.OpenAsync(
+            new MemoryStream(archiveBytes, writable: false),
+            fileName
+        );
         Imports.Add(id, new PendingImport(fileName, archiveBytes.LongLength, importer));
         try
         {
@@ -39,7 +42,10 @@ internal static partial class ComicWorkerLibrary
             }
             catch (Exception error)
             {
-                Log((int)LogLevel.Warning, $"Unable to remove an incomplete import: {error.Message}");
+                Log(
+                    (int)LogLevel.Warning,
+                    $"Unable to remove an incomplete import: {error.Message}"
+                );
             }
 
             throw;
@@ -79,10 +85,17 @@ internal static partial class ComicWorkerLibrary
             DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             result.Pages,
             result.Pages.Count,
-            result.PageFileIndexes);
-        var json = JsonSerializer.Serialize(manifest, ComicWorkerJsonContext.Default.StoredComicInfo);
+            result.PageFileIndexes
+        );
+        var json = JsonSerializer.Serialize(
+            manifest,
+            ComicWorkerJsonContext.Default.StoredComicInfo
+        );
         await WriteText(ComicDirectory(id), ManifestFileName, json);
-        Log((int)LogLevel.Information, $"Stored {manifest.ExtractedPageCount} extracted pages for {manifest.Name}.");
+        Log(
+            (int)LogLevel.Information,
+            $"Stored {manifest.ExtractedPageCount} extracted pages for {manifest.Name}."
+        );
         return manifest;
     }
 
@@ -115,7 +128,8 @@ internal static partial class ComicWorkerLibrary
     public static async Task<StoredComicInfo[]> ListComicsAsync()
     {
         var json = await ListDirectories(RootPath);
-        var ids = JsonSerializer.Deserialize(json, ComicWorkerJsonContext.Default.StringArray) ?? [];
+        var ids = JsonSerializer.Deserialize(json, ComicWorkerJsonContext.Default.StringArray)
+            ?? [];
         var comics = new List<StoredComicInfo>(ids.Length);
         foreach (var id in ids)
         {
@@ -128,11 +142,16 @@ internal static partial class ComicWorkerLibrary
             }
             catch (Exception error)
             {
-                Log((int)LogLevel.Warning, $"Ignoring unreadable stored comic {id}: {error.Message}");
+                Log(
+                    (int)LogLevel.Warning,
+                    $"Ignoring unreadable stored comic {id}: {error.Message}"
+                );
             }
         }
 
-        return comics.OrderByDescending(static comic => comic.StoredAt, StringComparer.Ordinal).ToArray();
+        return comics
+            .OrderByDescending(static comic => comic.StoredAt, StringComparer.Ordinal)
+            .ToArray();
     }
 
     public static async Task DeleteComicAsync(string id)
@@ -149,15 +168,21 @@ internal static partial class ComicWorkerLibrary
             return null;
         }
 
-        var manifest = JsonSerializer.Deserialize(json, ComicWorkerJsonContext.Default.StoredComicInfo);
-        return manifest?.Pages is { } pages && manifest.ExtractedPageCount == pages.Count ? manifest : null;
+        var manifest = JsonSerializer.Deserialize(
+            json,
+            ComicWorkerJsonContext.Default.StoredComicInfo
+        );
+        return manifest?.Pages is { } pages && manifest.ExtractedPageCount == pages.Count
+            ? manifest
+            : null;
     }
 
     private static string[] ComicDirectory(string id) => [StorageRoot, id];
 
     private static string[] PagesDirectory(string id) => [StorageRoot, id, "pages"];
 
-    private static string PageFileName(int index) => index.ToString(CultureInfo.InvariantCulture) + ".page";
+    private static string PageFileName(int index) =>
+        index.ToString(CultureInfo.InvariantCulture) + ".page";
 
     [JSImport("ensureDirectory", "comic-worker")]
     private static partial Task EnsureDirectory(string[] path);
@@ -178,10 +203,18 @@ internal static partial class ComicWorkerLibrary
     private static partial Task<string> ListDirectories(string[] path);
 
     [JSImport("removeDirectory", "comic-worker")]
-    private static partial Task RemoveDirectory(string[] parentPath, string name, bool ignoreMissing);
+    private static partial Task RemoveDirectory(
+        string[] parentPath,
+        string name,
+        bool ignoreMissing
+    );
 
     [JSImport("log", "comic-worker")]
     private static partial void Log(int level, string message);
 
-    private sealed record PendingImport(string Name, long ArchiveBytes, ComicArchiveImporter Importer);
+    private sealed record PendingImport(
+        string Name,
+        long ArchiveBytes,
+        ComicArchiveImporter Importer
+    );
 }

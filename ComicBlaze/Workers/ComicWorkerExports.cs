@@ -18,7 +18,10 @@ public static partial class ComicWorkerExports
     [JSExport]
     public static async Task<string> OpenArchive(string id, string fileName, byte[] bytes)
     {
-        var reader = await ComicReader.OpenAsync(new MemoryStream(bytes, writable: false), fileName);
+        var reader = await ComicReader.OpenAsync(
+            new MemoryStream(bytes, writable: false),
+            fileName
+        );
         if (reader.Index.Count == 0)
         {
             await reader.DisposeAsync();
@@ -27,7 +30,10 @@ public static partial class ComicWorkerExports
 
         try
         {
-            var index = JsonSerializer.Serialize(reader.Index, ComicWorkerJsonContext.Default.IReadOnlyListComicPageIndex);
+            var index = JsonSerializer.Serialize(
+                reader.Index,
+                ComicWorkerJsonContext.Default.IReadOnlyListComicPageIndex
+            );
             Readers.Add(id, reader);
             return index;
         }
@@ -66,7 +72,9 @@ public static partial class ComicWorkerExports
     public static async Task<string?> ExtractImportPage(string id)
     {
         var page = await ComicWorkerLibrary.ExtractImportPageAsync(id);
-        return page is null ? null : JsonSerializer.Serialize(page, ComicWorkerJsonContext.Default.ComicImportPage);
+        return page is null
+            ? null
+            : JsonSerializer.Serialize(page, ComicWorkerJsonContext.Default.ComicImportPage);
     }
 
     [JSExport]
@@ -93,7 +101,10 @@ public static partial class ComicWorkerExports
     public static async Task<string> ListComics()
     {
         var comics = await ComicWorkerLibrary.ListComicsAsync();
-        return JsonSerializer.Serialize(comics, ComicWorkerJsonContext.Default.StoredComicInfoArray);
+        return JsonSerializer.Serialize(
+            comics,
+            ComicWorkerJsonContext.Default.StoredComicInfoArray
+        );
     }
 
     [JSExport]

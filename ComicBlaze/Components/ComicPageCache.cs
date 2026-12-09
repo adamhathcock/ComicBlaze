@@ -6,7 +6,9 @@ namespace ComicBlaze.Components;
 internal sealed class ComicPageCache
 {
     private readonly long _byteLimit;
-    private readonly Dictionary<string, LinkedListNode<CachedPage>> _pages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LinkedListNode<CachedPage>> _pages = new(
+        StringComparer.Ordinal
+    );
     private readonly LinkedList<CachedPage> _leastRecentlyUsed = new();
     private long _cachedBytes;
 

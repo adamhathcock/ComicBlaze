@@ -14,12 +14,14 @@ public sealed class ComicReaderTests
         await using var reader = await ComicReader.OpenAsync(
             CreateArchive(),
             "sample.cbz",
-            pageCacheByteLimit: 0);
+            pageCacheByteLimit: 0
+        );
 
         Assert.Collection(
             reader.Index,
             page => Assert.Equal("page2.jpg", page.Name),
-            page => Assert.Equal("page10.jpg", page.Name));
+            page => Assert.Equal("page10.jpg", page.Name)
+        );
 
         var page = await reader.GetPageByIndex(0);
 
@@ -30,7 +32,10 @@ public sealed class ComicReaderTests
     [Fact]
     public async Task ImporterRetainsDisplayOrderWhenArchiveOrderDiffers()
     {
-        await using var importer = await ComicArchiveImporter.OpenAsync(CreateArchive(), "sample.cbz");
+        await using var importer = await ComicArchiveImporter.OpenAsync(
+            CreateArchive(),
+            "sample.cbz"
+        );
 
         var first = await importer.GetNextPageAsync();
         var second = await importer.GetNextPageAsync();
@@ -45,7 +50,8 @@ public sealed class ComicReaderTests
         Assert.Collection(
             result.Pages,
             page => Assert.Equal("page2.jpg", page.Name),
-            page => Assert.Equal("page10.jpg", page.Name));
+            page => Assert.Equal("page10.jpg", page.Name)
+        );
         Assert.Equal(new[] { 1, 0 }, result.PageFileIndexes);
     }
 

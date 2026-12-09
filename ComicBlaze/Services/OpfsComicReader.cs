@@ -20,7 +20,10 @@ public sealed class OpfsComicReader : IComicPageSource
 
     public System.Collections.Generic.IReadOnlyList<ComicPageIndex> Index => Manifest.Pages;
 
-    public async ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default)
+    public async ValueTask<ComicReaderPage?> GetPageByIndex(
+        int index,
+        CancellationToken cancellationToken = default
+    )
     {
         if (index < 0 || index >= Index.Count)
         {
@@ -30,7 +33,10 @@ public sealed class OpfsComicReader : IComicPageSource
         return await GetPage(Index[index], cancellationToken);
     }
 
-    public async ValueTask<ComicReaderPage?> GetPage(ComicPageIndex page, CancellationToken cancellationToken = default)
+    public async ValueTask<ComicReaderPage?> GetPage(
+        ComicPageIndex page,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(page);
         ObjectDisposedException.ThrowIf(_disposed, this);

@@ -19,10 +19,14 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 
     public async Task InitializeAsync()
     {
-        _module ??= await _javascript.InvokeAsync<IJSObjectReference>("import", "./js/object-url.js");
+        _module ??= await _javascript.ImportModuleAsync("./js/object-url.js");
     }
 
-    public async Task<bool> ReplaceAsync(byte[] bytes, string contentType, Func<bool> isCurrentRequest)
+    public async Task<bool> ReplaceAsync(
+        byte[] bytes,
+        string contentType,
+        Func<bool> isCurrentRequest
+    )
     {
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
@@ -30,11 +34,11 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 
         var module = _module
             ?? throw new InvalidOperationException("The browser image loader is not ready.");
-        var newUrl = await module.InvokeAsync<string>("createObjectUrl", bytes, contentType);
+        var newUrl = await module.InvokeBrowserAsync<string>("createObjectUrl", bytes, contentType);
 
         if (!isCurrentRequest())
         {
-            await module.InvokeVoidAsync("revokeObjectUrl", newUrl);
+            await module.InvokeBrowserVoidAsync("revokeObjectUrl", newUrl);
             return false;
         }
 
@@ -42,7 +46,7 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
         _currentUrl = newUrl;
         if (previousUrl is not null)
         {
-            await module.InvokeVoidAsync("revokeObjectUrl", previousUrl);
+            await module.InvokeBrowserVoidAsync("revokeObjectUrl", previousUrl);
         }
 
         return true;
@@ -54,7 +58,7 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
         _currentUrl = null;
         if (url is not null && _module is not null)
         {
-            await _module.InvokeVoidAsync("revokeObjectUrl", url);
+            await _module.InvokeBrowserVoidAsync("revokeObjectUrl", url);
         }
     }
 

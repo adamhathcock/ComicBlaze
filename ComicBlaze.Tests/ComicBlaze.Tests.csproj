@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
@@ -18,5 +17,4 @@
   <ItemGroup>
     <ProjectReference Include="../ComicBlaze/ComicBlaze.csproj" />
   </ItemGroup>
-
 </Project>

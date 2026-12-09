@@ -10,19 +10,21 @@ namespace ComicBlaze.Components;
 
 internal sealed class ComicArchiveIndex
 {
-    private static readonly IReadOnlyDictionary<string, string> ImageContentTypes =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [".avif"] = "image/avif",
-            [".bmp"] = "image/bmp",
-            [".gif"] = "image/gif",
-            [".jpe"] = "image/jpeg",
-            [".jpeg"] = "image/jpeg",
-            [".jfif"] = "image/jpeg",
-            [".jpg"] = "image/jpeg",
-            [".png"] = "image/png",
-            [".webp"] = "image/webp",
-        };
+    private static readonly IReadOnlyDictionary<string, string> ImageContentTypes = new Dictionary<
+        string,
+        string
+    >(StringComparer.OrdinalIgnoreCase)
+    {
+        [".avif"] = "image/avif",
+        [".bmp"] = "image/bmp",
+        [".gif"] = "image/gif",
+        [".jpe"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".jfif"] = "image/jpeg",
+        [".jpg"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".webp"] = "image/webp",
+    };
 
     private readonly Dictionary<string, PageSlot> _pagesByName;
 
@@ -34,7 +36,10 @@ internal sealed class ComicArchiveIndex
 
     public IReadOnlyList<ComicPageIndex> Pages { get; }
 
-    public static async Task<ComicArchiveIndex> CreateAsync(IAsyncArchive archive, CancellationToken cancellationToken)
+    public static async Task<ComicArchiveIndex> CreateAsync(
+        IAsyncArchive archive,
+        CancellationToken cancellationToken
+    )
     {
         var slots = new List<PageSlot>();
         var entriesByName = new Dictionary<string, IArchiveEntry>(StringComparer.Ordinal);
@@ -46,7 +51,10 @@ internal sealed class ComicArchiveIndex
             }
         }
 
-        slots.Sort(static (left, right) => NaturalStringComparer.Instance.Compare(left.Page.Name, right.Page.Name));
+        slots.Sort(
+            static (left, right) =>
+                NaturalStringComparer.Instance.Compare(left.Page.Name, right.Page.Name)
+        );
         var pages = new ComicPageIndex[slots.Count];
         var pagesByName = new Dictionary<string, PageSlot>(slots.Count, StringComparer.Ordinal);
         for (var index = 0; index < slots.Count; index++)
@@ -60,7 +68,12 @@ internal sealed class ComicArchiveIndex
         return new ComicArchiveIndex(pages, pagesByName);
     }
 
-    public bool TryGet(string name, out IArchiveEntry entry, out ComicPageIndex page, out int position)
+    public bool TryGet(
+        string name,
+        out IArchiveEntry entry,
+        out ComicPageIndex page,
+        out int position
+    )
     {
         if (_pagesByName.TryGetValue(name, out var slot))
         {
@@ -79,7 +92,11 @@ internal sealed class ComicArchiveIndex
     public static bool TryCreatePage(IEntry entry, out ComicPageIndex page)
     {
         var name = entry.Key;
-        if (name is not null && !entry.IsDirectory && ImageContentTypes.TryGetValue(Path.GetExtension(name), out var contentType))
+        if (
+            name is not null
+            && !entry.IsDirectory
+            && ImageContentTypes.TryGetValue(Path.GetExtension(name), out var contentType)
+        )
         {
             page = new ComicPageIndex(name, contentType);
             return true;
@@ -128,7 +145,8 @@ internal sealed class NaturalStringComparer : IComparer<string>
                 continue;
             }
 
-            var characterComparison = char.ToUpperInvariant(left[leftIndex]).CompareTo(char.ToUpperInvariant(right[rightIndex]));
+            var characterComparison = char.ToUpperInvariant(left[leftIndex])
+                .CompareTo(char.ToUpperInvariant(right[rightIndex]));
             if (characterComparison != 0)
             {
                 return characterComparison;
@@ -139,10 +157,17 @@ internal sealed class NaturalStringComparer : IComparer<string>
         }
 
         var lengthComparison = left.Length.CompareTo(right.Length);
-        return lengthComparison != 0 ? lengthComparison : StringComparer.Ordinal.Compare(left, right);
+        return lengthComparison != 0
+            ? lengthComparison
+            : StringComparer.Ordinal.Compare(left, right);
     }
 
-    private static int CompareNumbers(string left, ref int leftIndex, string right, ref int rightIndex)
+    private static int CompareNumbers(
+        string left,
+        ref int leftIndex,
+        string right,
+        ref int rightIndex
+    )
     {
         var leftStart = leftIndex;
         var rightStart = rightIndex;
@@ -168,7 +193,8 @@ internal sealed class NaturalStringComparer : IComparer<string>
 
         for (var index = 0; index < leftSignificantLength; index++)
         {
-            var digitComparison = left[leftSignificantStart + index].CompareTo(right[rightSignificantStart + index]);
+            var digitComparison = left[leftSignificantStart + index]
+                .CompareTo(right[rightSignificantStart + index]);
             if (digitComparison != 0)
             {
                 return digitComparison;

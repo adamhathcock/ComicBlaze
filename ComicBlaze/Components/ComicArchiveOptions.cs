@@ -8,8 +8,8 @@ internal static class ComicArchiveOptions
 {
     public static ReaderOptions CreateReaderOptions(string? fileName)
     {
-        return ReaderOptions.ForExternalStream
-            .WithLeaveStreamOpen(false)
+        return ReaderOptions
+            .ForExternalStream.WithLeaveStreamOpen(false)
             .WithExtensionHint(GetExtensionHint(fileName));
     }
 
@@ -21,7 +21,10 @@ internal static class ComicArchiveOptions
         }
 
         var lowerFileName = fileName.ToLowerInvariant();
-        if (lowerFileName.EndsWith(".tar.gz", StringComparison.Ordinal) || lowerFileName.EndsWith(".tgz", StringComparison.Ordinal))
+        if (
+            lowerFileName.EndsWith(".tar.gz", StringComparison.Ordinal)
+            || lowerFileName.EndsWith(".tgz", StringComparison.Ordinal)
+        )
         {
             return "tar.gz";
         }
