@@ -19,16 +19,21 @@ public partial class Index : IAsyncDisposable
     private string? _loadError;
     private string? _openError;
     private BrowserObjectUrlManager? _objectUrls;
+    private ElementReference _readerElement;
     private ElementReference _openFileDialog;
-    private IJSObjectReference? _dialogModule;
+    private ElementReference _pagesDialog;
+    private ElementReference _aboutDialog;
+    private IJSObjectReference? _readerUi;
+    private DotNetObjectReference<Index>? _readerReference;
+    private bool _viewerMode;
+    private bool _showControls;
+    private bool _focusReader;
     private bool _isLoading;
     private bool _isOpeningFile;
     private bool _isImporting;
     private int _importCompleted;
     private int _importTotal;
     private string? _importStage;
-    private bool _showAbout;
-    private bool _showPages;
     private bool _isReady;
     private string? _openedStoredComicId;
 
@@ -65,6 +70,9 @@ public partial class Index : IAsyncDisposable
             {
                 await _objectUrls.InitializeAsync();
                 await StorageSettings.InitializeAsync();
+                _readerUi = await JS.ImportModuleAsync("./js/reader-ui.js");
+                _readerReference = DotNetObjectReference.Create(this);
+                await _readerUi.InvokeBrowserVoidAsync("attach", _readerElement, _readerReference);
             }
             catch (JSException exception)
             {
@@ -76,6 +84,14 @@ public partial class Index : IAsyncDisposable
 
             _isReady = true;
             await OpenRequestedStoredComicAsync();
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (_focusReader && _readerUi is not null)
+        {
+            _focusReader = false;
+            await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement, _viewerMode);
         }
     }
 
@@ -165,16 +181,19 @@ public partial class Index : IAsyncDisposable
                 reader = await ComicArchiveFileLoader.OpenAsync(eventArgs.File, JS);
             }
 
-            ConfigureReader(reader);
+            ConfigureReader();
             await _navigator.ReplaceReaderAsync(reader);
             reader = null;
             _openedStoredComicId = null;
 
             await Home();
-            if (_dialogModule is not null)
+            if (CurrentPage is null)
             {
-                await _dialogModule.InvokeBrowserVoidAsync("close", _openFileDialog);
+                throw new InvalidOperationException(_loadError ?? "The archive has no readable pages.");
             }
+
+            await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _openFileDialog);
+            EnterViewer();
         }
         catch (Exception ex)
         {
@@ -204,7 +223,7 @@ public partial class Index : IAsyncDisposable
         await InvokeAsync(StateHasChanged);
     }
 
-    private void ConfigureReader(IComicPageSource reader)
+    private void ConfigureReader()
     {
         _navigator.LoadingPage = async pageName =>
         {
@@ -238,6 +257,7 @@ public partial class Index : IAsyncDisposable
 
     private async Task ReleaseCurrentComicAsync()
     {
+        _viewerMode = false;
         await _navigator.ReplaceReaderAsync(null);
         _pageInfo = null;
         _importStage = null;
@@ -265,12 +285,21 @@ public partial class Index : IAsyncDisposable
             _pageInfo = "stored comic";
             await InvokeAsync(StateHasChanged);
             reader = await OpfsStorage.OpenAsync(StoredComicId, StorageSettings.LogLevel);
-            ConfigureReader(reader);
+            await ReleaseCurrentComicAsync();
+            ConfigureReader();
             await _navigator.ReplaceReaderAsync(reader);
             reader = null;
             _openedStoredComicId = StoredComicId;
             _loadError = null;
             await Home();
+            if (CurrentPage is not null)
+            {
+                EnterViewer();
+            }
+            else
+            {
+                _loadError ??= "The archive has no readable pages.";
+            }
         }
         catch (Exception ex)
         {
@@ -288,45 +317,66 @@ public partial class Index : IAsyncDisposable
         }
     }
 
-    private void PagesList()
+    private Task PagesList()
     {
-        _showPages = true;
+        return ShowDialogAsync(_pagesDialog);
     }
 
     private async Task Open()
     {
         _openError = null;
+        await ShowDialogAsync(_openFileDialog, resetForm: true);
+    }
+
+    private async Task ShowDialogAsync(ElementReference dialog, bool resetForm = false)
+    {
         try
         {
-            _dialogModule ??= await JS.ImportModuleAsync("./js/open-file-dialog.js");
-            await _dialogModule.InvokeBrowserVoidAsync("show", _openFileDialog);
+            if (_readerUi is not null)
+            {
+                await _readerUi.InvokeBrowserVoidAsync("showDialog", dialog, resetForm);
+            }
         }
         catch (JSException ex)
         {
-            Logger.LogError(ex, "Unable to open the file picker.");
-            _loadError = "Unable to open the file picker.";
+            Logger.LogError(ex, "Unable to open reader dialog.");
+            _loadError = "Unable to open this dialog.";
         }
     }
 
-    private void About()
+    private Task About()
     {
-        _showAbout = true;
+        return ShowDialogAsync(_aboutDialog);
     }
 
     private async Task PageClicked(ComicPageIndex page)
     {
-        _showPages = false;
+        await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _pagesDialog);
         await LoadPage(page);
     }
 
-    private void CloseAbout()
+    private void EnterViewer()
     {
-        _showAbout = false;
+        _viewerMode = true;
+        _showControls = true;
+        _focusReader = true;
     }
 
-    private void ClosePages()
+    private void ExitViewer()
     {
-        _showPages = false;
+        _viewerMode = false;
+        _focusReader = true;
+    }
+
+    [JSInvokable]
+    public Task ToggleViewerControls()
+    {
+        if (_viewerMode)
+        {
+            _showControls = !_showControls;
+        }
+
+        return InvokeAsync(StateHasChanged);
     }
 
     public async ValueTask DisposeAsync()
@@ -338,9 +388,12 @@ public partial class Index : IAsyncDisposable
             await _objectUrls.DisposeAsync();
         }
 
-        if (_dialogModule is not null)
+        if (_readerUi is not null)
         {
-            await _dialogModule.DisposeAsync();
+            await _readerUi.InvokeBrowserVoidAsync("detach", _readerElement);
+            await _readerUi.DisposeAsync();
         }
+
+        _readerReference?.Dispose();
     }
 }

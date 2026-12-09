@@ -4,19 +4,116 @@
 }
 
 .comic-reader {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100dvh;
 }
 
-.mud-appbar .reader-toolbar {
-    height: auto;
-    padding-block: 4px;
+.reader-controls,
+.reader-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.reader-controls {
+    z-index: 1;
+    padding: 4px 8px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    box-shadow: var(--mud-elevation-2);
+}
+
+.reader-controls h6 {
+    margin-inline-end: auto;
+}
+
+.reader-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 8px;
+    border-radius: var(--mud-default-borderradius);
+    color: inherit;
+}
+
+.reader-action:hover:not(:disabled) {
+    background-color: var(--mud-palette-action-default-hover);
+}
+
+.reader-action:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+.reader-action:disabled {
+    color: var(--mud-palette-action-disabled);
+}
+
+.reader-menu {
+    position: relative;
+}
+
+.reader-menu > summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.reader-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.reader-menu-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    min-width: max-content;
+    display: grid;
+    padding: 4px;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    box-shadow: var(--mud-elevation-6);
+}
+
+.reader-menu-actions .reader-action {
+    justify-content: start;
+}
+
+.comic-reader:not([data-fullscreen-supported]) .reader-fullscreen {
+    display: none;
+}
+
+.viewer-mode {
+    background: #151515;
+}
+
+.viewer-mode .reader-controls {
+    position: absolute;
+    inset: auto 0 0;
+    justify-content: center;
+}
+
+.viewer-mode .reader-menu-actions {
+    bottom: 100%;
+}
+
+.controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .reader-content {
     flex: 1;
     min-height: 0;
+    overflow: auto;
+    padding: 16px;
+}
+
+.viewer-mode .reader-content {
+    padding: 0;
 }
 
 .reader-page {
@@ -39,6 +136,14 @@
 
 .open-file-dialog::backdrop {
     background-color: var(--mud-palette-overlay-dark);
+}
+
+.pages-dialog {
+    width: min(720px, calc(100% - 2rem));
+}
+
+.about-dialog {
+    width: min(960px, calc(100% - 2rem));
 }
 
 .open-file-dialog input {

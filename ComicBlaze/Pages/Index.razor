@@ -1,42 +1,79 @@
 ﻿@page "/"
 @page "/index.html"
 
-<div class="comic-reader">
-    <MudAppBar Elevation="1" Fixed="false" WrapContent="true" Class="comic-app-bar" ToolBarClass="reader-toolbar">
-        <MudText Typo="Typo.h6">Comic Blaze</MudText>
-        <MudSpacer />
-        <nav class="d-flex flex-wrap" aria-label="Comic Blaze">
-            <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
-            <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
-            <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Open">Open</MudButton>
-            <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="About">About</MudButton>
-        </nav>
-        @if (Reader is not null)
+<main @ref="_readerElement" class="comic-reader @(_viewerMode ? "viewer-mode" : null)"
+      tabindex="-1" aria-label="Comic reader">
+    <header class="reader-controls @(_viewerMode && !_showControls ? "controls-hidden" : null)">
+        @if (!_viewerMode)
         {
-            <nav class="d-flex flex-wrap" aria-label="Comic pages">
-                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Home">Home</MudButton>
-                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Previous">Previous</MudButton>
-                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Next">Next</MudButton>
-                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="PagesList">Pages</MudButton>
-            </nav>
+            <MudText Typo="Typo.h6">Comic Blaze</MudText>
+            <MudButton Class="reader-action" Color="Color.Primary" Variant="Variant.Filled" OnClick="Open"
+                       Disabled="@(!_isReady || _isLoading)">Open</MudButton>
+            <MudButton Class="reader-action" Href="/browse">Library</MudButton>
         }
-    </MudAppBar>
 
-    <MudContainer MaxWidth="MaxWidth.False" Class="pa-4 reader-content">
+        <nav class="reader-actions" aria-label="Comic controls">
+            @if (CurrentPage is not null)
+            {
+                <button type="button" class="reader-action" data-reader-key="ArrowLeft" @onclick="Previous"
+                        disabled="@(CurrentPage.Index == 0)" aria-label="Previous page">
+                    <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                </button>
+                <button type="button" class="reader-action" @onclick="PagesList" aria-haspopup="dialog">
+                    Page @(CurrentPage.Index + 1) of @Reader?.Index.Count
+                </button>
+                <button type="button" class="reader-action" data-reader-key="ArrowRight" @onclick="Next"
+                        disabled="@(CurrentPage.Index + 1 == Reader?.Index.Count)" aria-label="Next page">
+                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                </button>
+                @if (_viewerMode)
+                {
+                    <button type="button" class="reader-action" data-reader-key="Escape" @onclick="ExitViewer"
+                            aria-label="Exit viewer" title="Exit viewer">
+                        <MudIcon Icon="@Icons.Material.Filled.Close" />
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="reader-action" data-enter-viewer @onclick="EnterViewer">Enter viewer</button>
+                }
+            }
+            <details class="reader-menu">
+                <summary class="reader-action" aria-label="More actions" title="More actions">
+                    <MudIcon Icon="@Icons.Material.Filled.MoreVert" />
+                </summary>
+                <div class="reader-menu-actions">
+                    @if (CurrentPage is not null)
+                    {
+                        <button type="button" class="reader-action" @onclick="Home" disabled="@(CurrentPage.Index == 0)">First page</button>
+                    }
+                    @if (_viewerMode)
+                    {
+                        <a class="reader-action" href="/browse">Library</a>
+                        <button type="button" class="reader-action reader-fullscreen" data-fullscreen>Toggle browser fullscreen</button>
+                    }
+                    <button type="button" class="reader-action" @onclick="About" aria-haspopup="dialog">About</button>
+                    <a class="reader-action" href="/debug">Debug</a>
+                </div>
+            </details>
+        </nav>
+    </header>
+
+    <div class="reader-content">
         @if (ComicUrl is not null)
         {
-            <MudImage Src="@ComicUrl" Alt="@CurrentPage?.Name" Class="reader-page" />
+            <img src="@ComicUrl" alt="@CurrentPage?.Name" class="reader-page" draggable="false" />
         }
-        else if (_loadError is not null)
+        else if (_loadError is null)
         {
-            <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+            <MudText Typo="Typo.body1">Open a comic archive to start reading.</MudText>
         }
-        else
+        @if (_loadError is not null)
         {
-            <MudText Typo="Typo.body1">Nothing loaded</MudText>
+            <MudAlert Severity="Severity.Error" role="alert">@_loadError</MudAlert>
         }
-    </MudContainer>
-</div>
+    </div>
+</main>
 
 @if (_isLoading && !_isOpeningFile)
 {
@@ -47,28 +84,23 @@
     </MudOverlay>
 }
 
-@if (_showPages)
-{
-    <MudOverlay Visible="true" DarkBackground="true">
-        <MudPaper Elevation="8" Class="pa-6" Style="width: min(720px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto;">
-            <div class="d-flex align-center justify-space-between mb-4">
-                <MudText Typo="Typo.h5">Pages</MudText>
-                <MudButton Variant="Variant.Text" OnClick="ClosePages">Close</MudButton>
-            </div>
-            @if (Reader is not null)
-            {
-                <PageList Pages="Reader.Index" PageClicked="PageClicked" />
-            }
-        </MudPaper>
-    </MudOverlay>
-}
+<dialog @ref="_pagesDialog" class="open-file-dialog pages-dialog pa-6 mud-elevation-8" aria-labelledby="pages-title">
+    <form method="dialog" class="d-flex align-center justify-space-between mb-4">
+        <MudText Typo="Typo.h5" id="pages-title">Pages</MudText>
+        <MudButton Class="reader-action" ButtonType="ButtonType.Submit">Close</MudButton>
+    </form>
+    @if (Reader is not null)
+    {
+        <PageList Pages="Reader.Index" PageClicked="PageClicked" />
+    }
+</dialog>
 
 <dialog @ref="_openFileDialog" class="open-file-dialog pa-6 mud-elevation-8" aria-labelledby="open-file-title"
         @oncancel:preventDefault="_isOpeningFile">
     <form method="dialog">
         <div class="d-flex align-center justify-space-between mb-4">
             <MudText Typo="Typo.h5" id="open-file-title">Open a file</MudText>
-            <MudButton Variant="Variant.Text" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
+            <MudButton Class="reader-action" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
         </div>
         @if (_openError is not null)
         {
@@ -97,15 +129,10 @@
     </form>
 </dialog>
 
-@if (_showAbout)
-{
-    <MudOverlay Visible="true" DarkBackground="true">
-        <MudPaper Elevation="8" Class="pa-6" Style="width: min(960px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto;">
-            <div class="d-flex align-center justify-space-between mb-4">
-                <MudText Typo="Typo.h5">About</MudText>
-                <MudButton Variant="Variant.Text" OnClick="CloseAbout">Close</MudButton>
-            </div>
-            <About />
-        </MudPaper>
-    </MudOverlay>
-}
+<dialog @ref="_aboutDialog" class="open-file-dialog about-dialog pa-6 mud-elevation-8" aria-labelledby="about-title">
+    <form method="dialog" class="d-flex align-center justify-space-between mb-4">
+        <MudText Typo="Typo.h5" id="about-title">About</MudText>
+        <MudButton Class="reader-action" ButtonType="ButtonType.Submit">Close</MudButton>
+    </form>
+    <About />
+</dialog>
