@@ -20,7 +20,6 @@ namespace ComicBlaze
             builder.Services.AddMudServices();
             builder.Services.AddScoped<ComicStorageSettings>();
             builder.Services.AddScoped<ComicOpfsStorage>();
-            builder.Services.AddScoped<WasmThreading>();
 
             builder.Services.AddTransient(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 

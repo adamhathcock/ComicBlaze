@@ -26,7 +26,6 @@ public partial class Index : IAsyncDisposable
     private bool _showOpen;
     private bool _showPages;
     private bool _isReady;
-    private bool _threadingReady;
     private string? _openedStoredComicId;
 
     private IComicPageSource? Reader => _navigator.Reader;
@@ -47,9 +46,6 @@ public partial class Index : IAsyncDisposable
     private ComicOpfsStorage OpfsStorage { get; set; } = default!;
 
     [Inject]
-    private WasmThreading Threading { get; set; } = default!;
-
-    [Inject]
     private ILogger<Index> Logger { get; set; } = default!;
 
     [SupplyParameterFromQuery(Name = "comic")]
@@ -62,19 +58,8 @@ public partial class Index : IAsyncDisposable
             _objectUrls = new BrowserObjectUrlManager(JS);
             await _objectUrls.InitializeAsync();
             await StorageSettings.InitializeAsync();
-            try
-            {
-                await Threading.VerifyAsync();
-                _threadingReady = true;
-                _isReady = true;
-                await OpenRequestedStoredComicAsync();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "WebAssembly threading is unavailable.");
-                _loadError = ex.Message;
-                await InvokeAsync(StateHasChanged);
-            }
+            _isReady = true;
+            await OpenRequestedStoredComicAsync();
         }
     }
 
@@ -128,7 +113,7 @@ public partial class Index : IAsyncDisposable
 
     private async Task ReadFile(InputFileChangeEventArgs eventArgs)
     {
-        if (!_threadingReady || _isImporting)
+        if (!_isReady || _isImporting)
         {
             return;
         }
@@ -158,7 +143,7 @@ public partial class Index : IAsyncDisposable
             }
             else
             {
-                reader = await ComicArchiveFileLoader.OpenAsync(eventArgs.File);
+                reader = await ComicArchiveFileLoader.OpenAsync(eventArgs.File, JS);
             }
 
             ConfigureReader(reader);

@@ -36,9 +36,7 @@ public sealed class ComicReader : IComicPageSource
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(pageCacheByteLimit);
 
-        return Task.Run(
-            () => OpenCoreAsync(stream, fileName, pageCacheByteLimit, cancellationToken),
-            cancellationToken);
+        return OpenCoreAsync(stream, fileName, pageCacheByteLimit, cancellationToken);
     }
 
     public async ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default)
@@ -69,9 +67,7 @@ public sealed class ComicReader : IComicPageSource
                 return new ComicReaderPage(position, indexedPage.Name, indexedPage.ContentType, cachedBytes);
             }
 
-            var extractedPage = await Task.Run(
-                () => ExtractPageAsync(entry, indexedPage, position, cancellationToken),
-                cancellationToken);
+            var extractedPage = await ExtractPageAsync(entry, indexedPage, position, cancellationToken);
             _pageCache.Add(indexedPage.Name, extractedPage.Bytes);
             return extractedPage;
         }
@@ -93,7 +89,7 @@ public sealed class ComicReader : IComicPageSource
 
             _disposed = true;
             _pageCache.Clear();
-            await Task.Run(async () => await _archive.DisposeAsync());
+            await _archive.DisposeAsync();
         }
         finally
         {

@@ -76,7 +76,7 @@
                 <MudText Typo="Typo.h5">Open a file</MudText>
                 <MudButton Variant="Variant.Text" OnClick="CloseOpen">Close</MudButton>
             </div>
-            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_threadingReady || _isImporting)" />
+            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_isReady || _isImporting)" />
         </MudPaper>
     </MudOverlay>
 }

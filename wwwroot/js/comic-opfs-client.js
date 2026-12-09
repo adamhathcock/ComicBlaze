@@ -23,7 +23,7 @@ function createWorker() {
         }
     });
     worker.addEventListener("error", event => {
-        const error = new Error(event.message || "The comic storage worker stopped unexpectedly.");
+        const error = new Error(event.message || "The comic worker stopped unexpectedly.");
         for (const request of pendingRequests.values()) {
             request.reject(error);
         }
@@ -39,7 +39,12 @@ function request(command, args = [], transferables = []) {
     const id = ++nextRequestId;
     return new Promise((resolve, reject) => {
         pendingRequests.set(id, { resolve, reject });
-        worker.postMessage({ id, command, args }, transferables);
+        try {
+            worker.postMessage({ id, command, args }, transferables);
+        } catch (error) {
+            pendingRequests.delete(id);
+            reject(error);
+        }
     });
 }
 
@@ -52,13 +57,35 @@ export async function initialize(logLevel) {
 }
 
 export async function beginImport(fileName, archiveBytes) {
-    return await request("beginImport", [fileName, archiveBytes]);
+    return await requestWithArchive("beginImport", [fileName], archiveBytes);
 }
 
-export async function writePage(comicId, pageIndex, pageBytes) {
+function requestWithArchive(command, args, archiveBytes) {
     // JS interop can expose a view over the WASM heap, whose buffer is not transferable.
-    const transferableBytes = new Uint8Array(pageBytes);
-    await request("writePage", [comicId, pageIndex, transferableBytes], [transferableBytes.buffer]);
+    const transferableBytes = new Uint8Array(archiveBytes);
+    return request(command, [...args, transferableBytes], [transferableBytes.buffer]);
+}
+
+export async function openArchive(id, fileName, archiveBytes) {
+    return await requestWithArchive("openArchive", [id, fileName], archiveBytes);
+}
+
+export async function getArchivePage(id, index) {
+    return await request("getArchivePage", [id, index]);
+}
+
+export async function closeArchive(id) {
+    if (worker) {
+        await request("closeArchive", [id]);
+    }
+}
+
+export async function extractImportPage(comicId) {
+    return await request("extractImportPage", [comicId]);
+}
+
+export async function completeArchiveImport(comicId) {
+    return await request("completeArchiveImport", [comicId]);
 }
 
 export async function completeImport(manifest) {

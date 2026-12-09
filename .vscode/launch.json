@@ -6,7 +6,7 @@
       "type": "dotnet",
       "request": "launch",
       "projectPath": "${workspaceFolder}/ComicBlaze.csproj",
-      "launchConfigurationId": "TargetFramework=net10.0;Comicblaze",
+      "launchConfigurationId": "TargetFramework=net11.0;Comicblaze",
       "serverReadyAction": {
         "action": "debugWithChrome",
         "pattern": "\\bNow listening on:\\s+(https?://\\S+)",

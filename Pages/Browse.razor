@@ -96,6 +96,7 @@
         {
             await StorageSettings.InitializeAsync();
             await LoadAsync();
+            StateHasChanged();
         }
     }
 

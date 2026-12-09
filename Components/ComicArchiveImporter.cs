@@ -44,13 +44,13 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        return Task.Run(() => OpenCoreAsync(stream, fileName, cancellationToken), cancellationToken);
+        return OpenCoreAsync(stream, fileName, cancellationToken);
     }
 
     public Task<ImportedComicPage?> GetNextPageAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
-        return Task.Run(() => GetNextPageCoreAsync(cancellationToken), cancellationToken);
+        return GetNextPageCoreAsync(cancellationToken);
     }
 
     public ComicArchiveImportResult Complete()
@@ -81,7 +81,7 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
         }
 
         _disposed = true;
-        await Task.Run(DisposeCoreAsync);
+        await DisposeCoreAsync();
     }
 
     private static async Task<ComicArchiveImporter> OpenCoreAsync(

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using ComicBlaze.Components;
+using ComicBlaze.Workers;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -58,26 +59,26 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         }
     }
 
-    public async Task<string> BeginImportAsync(
+    internal async Task<string> BeginImportAsync(
         string fileName,
-        long archiveBytes,
+        byte[] archiveBytes,
         LogLevel logLevel,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        ArgumentOutOfRangeException.ThrowIfNegative(archiveBytes);
-
         await InitializeAsync(logLevel);
-        return await Module.InvokeAsync<string>("beginImport", cancellationToken, fileName, archiveBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        return await Module.InvokeAsync<string>("beginImport", fileName, archiveBytes);
     }
 
-    public async Task WritePageAsync(
-        string comicId,
-        int pageIndex,
-        byte[] pageBytes,
-        CancellationToken cancellationToken = default)
+    internal ValueTask<ComicImportPage?> ExtractImportPageAsync(string comicId, CancellationToken cancellationToken)
     {
-        await Module.InvokeVoidAsync("writePage", cancellationToken, comicId, pageIndex, pageBytes);
+        return Module.InvokeAsync<ComicImportPage?>("extractImportPage", cancellationToken, comicId);
+    }
+
+    internal ValueTask<ComicArchiveImportResult> CompleteArchiveImportAsync(string comicId, CancellationToken cancellationToken)
+    {
+        return Module.InvokeAsync<ComicArchiveImportResult>("completeArchiveImport", cancellationToken, comicId);
     }
 
     public async Task CompleteImportAsync(StoredComicInfo manifest, CancellationToken cancellationToken = default)

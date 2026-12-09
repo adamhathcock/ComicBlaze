@@ -3,6 +3,26 @@ const manifestFileName = "manifest.json";
 const pagesDirectoryName = "pages";
 let logLevel = 3;
 let commandQueue = Promise.resolve();
+let archiveExports;
+// A serialized request receives the page through JS interop because JS exports cannot return Task<byte[]>.
+let archivePage;
+
+async function loadArchiveExports() {
+    const { dotnet } = await import("../_framework/dotnet.js");
+    const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
+    setModuleImports("comic-worker", {
+        writePage,
+        setArchivePage(bytes) {
+            archivePage = bytes;
+        },
+    });
+    const exports = await getAssemblyExports(getConfig().mainAssemblyName);
+    return exports.ComicBlaze.Workers.ComicWorkerExports;
+}
+
+function getArchiveExports() {
+    return archiveExports ??= loadArchiveExports();
+}
 
 // Matches Microsoft.Extensions.Logging.LogLevel: Trace=0 through None=6.
 const noneLogLevel = 6;
@@ -61,10 +81,21 @@ function pageFileName(pageIndex) {
 
 async function beginImport(fileName, archiveBytes) {
     const comicId = crypto.randomUUID();
-    const comicDirectory = await getComicDirectory(comicId, true);
-    await getPagesDirectory(comicDirectory, true);
-    log(2, `Preparing OPFS storage for ${fileName}.`);
-    return comicId;
+    const exports = await getArchiveExports();
+    try {
+        await exports.OpenImport(comicId, fileName, archiveBytes);
+        const comicDirectory = await getComicDirectory(comicId, true);
+        await getPagesDirectory(comicDirectory, true);
+        log(2, `Preparing OPFS storage for ${fileName}.`);
+        return comicId;
+    } catch (error) {
+        try {
+            await abortImport(comicId);
+        } catch (cleanupError) {
+            log(3, "Unable to remove an incomplete import.", cleanupError);
+        }
+        throw error;
+    }
 }
 
 async function writePage(comicId, pageIndex, pageBytes) {
@@ -84,12 +115,31 @@ async function completeImport(manifest) {
 
 async function abortImport(comicId) {
     try {
-        await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
-        log(2, `Removed incomplete import ${comicId}.`);
-    } catch (error) {
-        if (error.name !== "NotFoundError") {
-            throw error;
+        const exports = await getArchiveExports();
+        await exports.CloseImport(comicId);
+    } finally {
+        try {
+            await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
+        } catch (error) {
+            if (error.name !== "NotFoundError") {
+                throw error;
+            }
         }
+    }
+}
+
+async function openArchive(id, fileName, archiveBytes) {
+    const exports = await getArchiveExports();
+    return JSON.parse(await exports.OpenArchive(id, fileName, archiveBytes));
+}
+
+async function getArchivePage(id, index) {
+    const exports = await getArchiveExports();
+    try {
+        await exports.GetArchivePage(id, index);
+        return archivePage;
+    } finally {
+        archivePage = undefined;
     }
 }
 
@@ -155,14 +205,30 @@ async function getDiagnostics() {
 
 async function dispatch(command, args) {
     switch (command) {
+        case "openArchive":
+            return await openArchive(...args);
+        case "getArchivePage":
+            return await getArchivePage(...args);
+        case "closeArchive":
+            await (await getArchiveExports()).CloseArchive(args[0]);
+            return null;
         case "initialize":
             logLevel = args[0];
             return await getDiagnostics();
         case "beginImport":
             return await beginImport(args[0], args[1]);
-        case "writePage":
-            await writePage(args[0], args[1], args[2]);
-            return null;
+        case "extractImportPage": {
+            const page = await (await getArchiveExports()).ExtractImportPage(args[0]);
+            return page === null ? null : JSON.parse(page);
+        }
+        case "completeArchiveImport": {
+            const exports = await getArchiveExports();
+            try {
+                return JSON.parse(exports.CompleteImport(args[0]));
+            } finally {
+                await exports.CloseImport(args[0]);
+            }
+        }
         case "completeImport":
             await completeImport(args[0]);
             return null;

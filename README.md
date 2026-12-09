@@ -1,14 +1,9 @@
 # ComicBlaze
 A CBR/CBZ Viewer using Blazor WebAssembly
 
-Comic Blaze is deployed to Cloudflare Pages. The production site must send the
-COOP and COEP headers in `wwwroot/_headers`; archive processing uses managed
-WebAssembly threads and will not run without cross-origin isolation.
-
-Configure Cloudflare Pages with build command `./publish.sh` and output
-directory `publish/wwwroot`. For local threaded archive testing, run
-`./publish.sh` followed by `npx wrangler pages dev publish/wwwroot`; the .NET
-Dev Server does not add the required response headers.
+Comic Blaze is deployed to Cloudflare Pages. Build with the .NET 11 SDK selected
+by `global.json`, using build command `./publish.sh` and output directory
+`publish/wwwroot`. Archive processing runs in a dedicated Web Worker.
 
 SharpCompress 0.50.3 loads local comic archives in the browser. Direct viewing uses
 random-access archive formats; OPFS imports also support forward-only formats and
