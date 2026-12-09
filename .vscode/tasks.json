@@ -7,7 +7,7 @@
       "command": "dotnet",
       "args": [
         "restore",
-        "${workspaceFolder}/ComicBlaze.csproj"
+        "${workspaceFolder}/ComicBlaze/ComicBlaze.csproj"
       ],
       "problemMatcher": "$msCompile"
     },
@@ -17,7 +17,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/ComicBlaze.csproj",
+        "${workspaceFolder}/ComicBlaze/ComicBlaze.csproj",
         "--no-restore"
       ],
       "dependsOn": "Restore ComicBlaze packages",
@@ -35,7 +35,7 @@
       "args": [
         "watch",
         "--project",
-        "${workspaceFolder}/ComicBlaze.csproj",
+        "${workspaceFolder}/ComicBlaze/ComicBlaze.csproj",
         "run",
         "--launch-profile",
         "Comicblaze"

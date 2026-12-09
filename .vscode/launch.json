@@ -5,13 +5,13 @@
       "name": "ReSharper: Launch ComicBlaze",
       "type": "dotnet",
       "request": "launch",
-      "projectPath": "${workspaceFolder}/ComicBlaze.csproj",
+      "projectPath": "${workspaceFolder}/ComicBlaze/ComicBlaze.csproj",
       "launchConfigurationId": "TargetFramework=net11.0;Comicblaze",
       "serverReadyAction": {
         "action": "debugWithChrome",
         "pattern": "\\bNow listening on:\\s+(https?://\\S+)",
         "uriFormat": "%s",
-        "webRoot": "${workspaceFolder}/wwwroot"
+        "webRoot": "${workspaceFolder}/ComicBlaze/wwwroot"
       }
     }
   ]

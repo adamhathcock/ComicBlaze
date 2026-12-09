@@ -1,3 +1,3 @@
 rm -rf ./publish
 
-dotnet publish -o ./publish -c Release
+dotnet publish ComicBlaze/ComicBlaze.csproj -o ./publish -c Release

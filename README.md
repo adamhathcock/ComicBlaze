@@ -11,6 +11,9 @@ extract solid RAR/7z archives sequentially.
 
 This is very much a toy project for Blazor WASM learning.
 
+The app is in `ComicBlaze/` and the tests are in `ComicBlaze.Tests/`.
+Run `dotnet test` from the repository root.
+
 ## Develop with VS Code
 
 Install the C# by ReSharper extension (`JetBrains.resharper-code`) and use the .NET SDK selected by `global.json`. Disable C# Dev Kit and the Microsoft C# extension before debugging, as VS Code permits only one .NET debugger provider at a time.

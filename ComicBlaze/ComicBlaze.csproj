@@ -8,10 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="ComicBlaze.Tests/**/*.cs" />
-    <Content Remove="ComicBlaze.Tests/**" />
-    <EmbeddedResource Remove="ComicBlaze.Tests/**" />
-    <None Remove="ComicBlaze.Tests/**" />
     <PackageReference Include="GitVersion.MsBuild" Version="6.8.2">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

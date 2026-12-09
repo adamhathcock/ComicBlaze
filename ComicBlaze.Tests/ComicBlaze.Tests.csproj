@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../ComicBlaze.csproj" />
+    <ProjectReference Include="../ComicBlaze/ComicBlaze.csproj" />
   </ItemGroup>
 
 </Project>

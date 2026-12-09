@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ComicBlaze/ComicBlaze.csproj" />
+  <Project Path="ComicBlaze.Tests/ComicBlaze.Tests.csproj" />
+</Solution>
