@@ -20,6 +20,7 @@ public partial class Index : IAsyncDisposable
     private string? _openError;
     private BrowserObjectUrlManager? _objectUrls;
     private ElementReference _readerElement;
+    private ElementReference _pageViewport;
     private ElementReference _openFileDialog;
     private ElementReference _pagesDialog;
     private ElementReference _aboutDialog;
@@ -28,6 +29,8 @@ public partial class Index : IAsyncDisposable
     private bool _viewerMode;
     private bool _showControls;
     private bool _focusReader;
+    private bool _fitWidth;
+    private string? _renderedComicUrl;
     private bool _isLoading;
     private bool _isOpeningFile;
     private bool _isImporting;
@@ -92,6 +95,12 @@ public partial class Index : IAsyncDisposable
         {
             _focusReader = false;
             await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement, _viewerMode);
+        }
+
+        if (_renderedComicUrl != ComicUrl && _readerUi is not null)
+        {
+            _renderedComicUrl = ComicUrl;
+            await _readerUi.InvokeBrowserVoidAsync("resetPageScroll", _pageViewport);
         }
     }
 
@@ -367,6 +376,10 @@ public partial class Index : IAsyncDisposable
         _viewerMode = false;
         _focusReader = true;
     }
+
+    private void FitPage() => _fitWidth = false;
+
+    private void FitWidth() => _fitWidth = true;
 
     [JSInvokable]
     public Task ToggleViewerControls()

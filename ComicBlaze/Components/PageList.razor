@@ -3,6 +3,9 @@
     public IReadOnlyList<ComicPageIndex> Pages { get; set; } = default!;
 
     [Parameter]
+    public int? CurrentPageIndex { get; set; }
+
+    [Parameter]
     public Func<ComicPageIndex, Task>? PageClicked { get; set; }
 
     private async Task Callback(ComicPageIndex page)
@@ -14,9 +17,16 @@
     }
 }
 
-<div class="d-flex flex-column">
-    @foreach (var page in Pages)
+<ol class="page-list">
+    @for (var index = 0; index < Pages.Count; index++)
     {
-        <MudButton FullWidth="true" Class="justify-start" Variant="Variant.Text" OnClick="@(() => Callback(page))">@(page.Name)</MudButton>
+        var page = Pages[index];
+        <li>
+            <button type="button" class="reader-action" aria-current="@(index == CurrentPageIndex ? "page" : null)"
+                    @onclick="@(() => Callback(page))">
+                <span>Page @(index + 1):</span>
+                <span class="comic-file-name">@(page.Name)</span>
+            </button>
+        </li>
     }
-</div>
+</ol>

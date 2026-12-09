@@ -6,17 +6,17 @@
 <MudAppBar Elevation="1" Fixed="false" Class="comic-app-bar">
     <MudText Typo="Typo.h6">Comic Blaze</MudText>
     <MudSpacer />
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
+    <MudButton Class="reader-action" Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
+    <MudButton Class="reader-action" Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
 </MudAppBar>
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="pa-4">
-    <div class="d-flex align-center justify-space-between mb-4">
+    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
         <div>
             <MudText Typo="Typo.h4">Stored comics</MudText>
             <MudText Typo="Typo.body1">Comics extracted into this browser's private file system.</MudText>
         </div>
-        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync">Refresh</MudButton>
+        <MudButton Class="reader-action" Variant="Variant.Outlined" OnClick="LoadAsync">Refresh</MudButton>
     </div>
 
     @if (_error is not null)
@@ -48,9 +48,9 @@
                 <MudTd DataLabel="Stored">@FormatStoredAt(comic.StoredAt)</MudTd>
                 <MudTd>
                     <div class="d-flex flex-wrap gap-1">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
-                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
+                        <MudButton Class="reader-action" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
+                        <MudButton Class="reader-action" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
+                        <MudButton Class="reader-action" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
                     </div>
                 </MudTd>
             </RowTemplate>
@@ -60,9 +60,9 @@
     @if (_selectedComic is not null)
     {
         <MudPaper Elevation="1" Class="pa-4 mt-4">
-            <div class="d-flex align-center justify-space-between mb-3">
+            <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-3">
                 <MudText Typo="Typo.h6" Class="comic-file-name">Files in @_selectedComic.Name</MudText>
-                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CloseFileBrowser">Close</MudButton>
+                <MudButton Class="reader-action" Variant="Variant.Text" OnClick="CloseFileBrowser">Close</MudButton>
             </div>
             <MudSimpleTable Dense="true" Hover="true">
                 <thead>

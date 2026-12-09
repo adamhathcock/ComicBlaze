@@ -99,11 +99,15 @@ export function focusReader(reader, viewing) {
 
 export function showDialog(dialog, resetForm) {
     if (resetForm) {
-        dialog.querySelector("form").reset();
+        dialog.querySelector('input[type="file"]').value = "";
     }
     dialog.showModal();
 }
 
 export function closeDialog(dialog) {
     dialog.close();
+}
+
+export function resetPageScroll(viewport) {
+    viewport.scrollTop = 0;
 }

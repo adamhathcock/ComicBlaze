@@ -30,6 +30,10 @@
     margin-inline-end: auto;
 }
 
+.comic-reader:not(.viewer-mode) .reader-actions {
+    margin-inline-start: auto;
+}
+
 .reader-action {
     display: inline-flex;
     align-items: center;
@@ -52,6 +56,12 @@
 
 .reader-action:disabled {
     color: var(--mud-palette-action-disabled);
+}
+
+.reader-action[aria-pressed="true"],
+.reader-action[aria-current="page"] {
+    background-color: var(--mud-palette-action-default-hover);
+    font-weight: 600;
 }
 
 .reader-menu {
@@ -93,6 +103,7 @@
 .viewer-mode .reader-controls {
     position: absolute;
     inset: auto 0 0;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
     justify-content: center;
 }
 
@@ -106,6 +117,8 @@
 }
 
 .reader-content {
+    display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -118,36 +131,93 @@
 
 .reader-page {
     display: block;
+    flex: none;
     max-width: 100%;
     max-height: 100%;
-    margin-inline: auto;
+    margin: auto;
     object-fit: contain;
 }
 
-.open-file-dialog {
-    width: min(560px, calc(100% - 2rem));
+.fit-width .reader-page {
+    width: 100%;
+    height: auto;
+    max-height: none;
+    margin-block: 0;
+}
+
+.reader-dialog {
+    --dialog-width: 560px;
+    width: min(var(--dialog-width), calc(100% - 2rem));
     max-height: calc(100dvh - 2rem);
     margin: auto;
+    padding: 0;
     border: 0;
     border-radius: var(--mud-default-borderradius);
     background-color: var(--mud-palette-surface);
     color: var(--mud-palette-text-primary);
 }
 
-.open-file-dialog::backdrop {
+.reader-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.reader-dialog::backdrop {
     background-color: var(--mud-palette-overlay-dark);
 }
 
+.reader-dialog-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.reader-dialog-body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    overflow-wrap: anywhere;
+}
+
 .pages-dialog {
-    width: min(720px, calc(100% - 2rem));
+    --dialog-width: 720px;
 }
 
 .about-dialog {
-    width: min(960px, calc(100% - 2rem));
+    --dialog-width: 960px;
 }
 
-.open-file-dialog input {
+.reader-dialog input {
     max-width: 100%;
+    min-height: 44px;
+}
+
+.reader-dialog input::file-selector-button {
+    min-height: 44px;
+    font: inherit;
+}
+
+.page-list {
+    list-style: none;
+}
+
+.page-list button {
+    width: 100%;
+    justify-content: start;
+    align-items: baseline;
+    gap: 8px;
+    padding-block: 10px;
+    text-align: start;
+}
+
+.page-list button > :first-child {
+    flex: none;
 }
 
 .comic-file-name {

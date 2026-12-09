@@ -46,6 +46,10 @@
                     @if (CurrentPage is not null)
                     {
                         <button type="button" class="reader-action" @onclick="Home" disabled="@(CurrentPage.Index == 0)">First page</button>
+                        <button type="button" class="reader-action" aria-pressed="@(!_fitWidth ? "true" : "false")"
+                                @onclick="FitPage">Fit page</button>
+                        <button type="button" class="reader-action" aria-pressed="@(_fitWidth ? "true" : "false")"
+                                @onclick="FitWidth">Fit width</button>
                     }
                     @if (_viewerMode)
                     {
@@ -59,7 +63,7 @@
         </nav>
     </header>
 
-    <div class="reader-content">
+    <div @ref="_pageViewport" class="reader-content @(_fitWidth ? "fit-width" : null)">
         @if (ComicUrl is not null)
         {
             <img src="@ComicUrl" alt="@CurrentPage?.Name" class="reader-page" draggable="false" />
@@ -84,24 +88,26 @@
     </MudOverlay>
 }
 
-<dialog @ref="_pagesDialog" class="open-file-dialog pages-dialog pa-6 mud-elevation-8" aria-labelledby="pages-title">
-    <form method="dialog" class="d-flex align-center justify-space-between mb-4">
+<dialog @ref="_pagesDialog" class="reader-dialog pages-dialog mud-elevation-8" aria-labelledby="pages-title">
+    <form method="dialog" class="reader-dialog-header">
         <MudText Typo="Typo.h5" id="pages-title">Pages</MudText>
         <MudButton Class="reader-action" ButtonType="ButtonType.Submit">Close</MudButton>
     </form>
-    @if (Reader is not null)
-    {
-        <PageList Pages="Reader.Index" PageClicked="PageClicked" />
-    }
+    <div class="reader-dialog-body">
+        @if (Reader is not null)
+        {
+            <PageList Pages="Reader.Index" CurrentPageIndex="CurrentPage?.Index" PageClicked="PageClicked" />
+        }
+    </div>
 </dialog>
 
-<dialog @ref="_openFileDialog" class="open-file-dialog pa-6 mud-elevation-8" aria-labelledby="open-file-title"
+<dialog @ref="_openFileDialog" class="reader-dialog mud-elevation-8" aria-labelledby="open-file-title"
         @oncancel:preventDefault="_isOpeningFile">
-    <form method="dialog">
-        <div class="d-flex align-center justify-space-between mb-4">
-            <MudText Typo="Typo.h5" id="open-file-title">Open a file</MudText>
-            <MudButton Class="reader-action" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
-        </div>
+    <form method="dialog" class="reader-dialog-header">
+        <MudText Typo="Typo.h5" id="open-file-title">Open a file</MudText>
+        <MudButton Class="reader-action" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
+    </form>
+    <div class="reader-dialog-body">
         @if (_openError is not null)
         {
             <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_openError</MudAlert>
@@ -126,13 +132,15 @@
                 }
             </div>
         }
-    </form>
+    </div>
 </dialog>
 
-<dialog @ref="_aboutDialog" class="open-file-dialog about-dialog pa-6 mud-elevation-8" aria-labelledby="about-title">
-    <form method="dialog" class="d-flex align-center justify-space-between mb-4">
+<dialog @ref="_aboutDialog" class="reader-dialog about-dialog mud-elevation-8" aria-labelledby="about-title">
+    <form method="dialog" class="reader-dialog-header">
         <MudText Typo="Typo.h5" id="about-title">About</MudText>
         <MudButton Class="reader-action" ButtonType="ButtonType.Submit">Close</MudButton>
     </form>
-    <About />
+    <div class="reader-dialog-body">
+        <About />
+    </div>
 </dialog>
