@@ -2,3 +2,27 @@
     position: sticky;
     top: 0;
 }
+
+.comic-reader {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+
+.mud-appbar .reader-toolbar {
+    height: auto;
+    padding-block: 4px;
+}
+
+.reader-content {
+    flex: 1;
+    min-height: 0;
+}
+
+.reader-page {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    margin-inline: auto;
+    object-fit: contain;
+}

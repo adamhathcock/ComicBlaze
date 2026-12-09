@@ -1,35 +1,41 @@
 ﻿@page "/"
 
-<MudAppBar Elevation="1" Fixed="false" Class="comic-app-bar">
-    <MudText Typo="Typo.h6">Comic Blaze</MudText>
-    <MudSpacer />
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Open">Open</MudButton>
-    @if (Reader is not null)
-    {
-        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Home">Home</MudButton>
-        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Previous">Previous</MudButton>
-        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Next">Next</MudButton>
-        <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="PagesList">Pages</MudButton>
-    }
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="About">About</MudButton>
-</MudAppBar>
+<div class="comic-reader">
+    <MudAppBar Elevation="1" Fixed="false" WrapContent="true" Class="comic-app-bar" ToolBarClass="reader-toolbar">
+        <MudText Typo="Typo.h6">Comic Blaze</MudText>
+        <MudSpacer />
+        <nav class="d-flex flex-wrap" aria-label="Comic Blaze">
+            <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
+            <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
+            <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Open">Open</MudButton>
+            <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="About">About</MudButton>
+        </nav>
+        @if (Reader is not null)
+        {
+            <nav class="d-flex flex-wrap" aria-label="Comic pages">
+                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Home">Home</MudButton>
+                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Previous">Previous</MudButton>
+                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="Next">Next</MudButton>
+                <MudButton Color="Color.Inherit" Variant="Variant.Text" OnClick="PagesList">Pages</MudButton>
+            </nav>
+        }
+    </MudAppBar>
 
-<MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
-    @if (ComicUrl is not null)
-    {
-        <MudImage Src="@ComicUrl" Alt="@CurrentPage?.Name" Style="display: block; margin: 0 auto; max-width: 100%; max-height: calc(100vh - 104px); object-fit: contain;" />
-    }
-    else if (_loadError is not null)
-    {
-        <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
-    }
-    else
-    {
-        <MudText Typo="Typo.body1">Nothing loaded</MudText>
-    }
-</MudContainer>
+    <MudContainer MaxWidth="MaxWidth.False" Class="pa-4 reader-content">
+        @if (ComicUrl is not null)
+        {
+            <MudImage Src="@ComicUrl" Alt="@CurrentPage?.Name" Class="reader-page" />
+        }
+        else if (_loadError is not null)
+        {
+            <MudAlert Severity="Severity.Error">@_loadError</MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.body1">Nothing loaded</MudText>
+        }
+    </MudContainer>
+</div>
 
 @if (_isLoading)
 {
