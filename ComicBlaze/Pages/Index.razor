@@ -82,6 +82,10 @@
                 <MudText Typo="Typo.h5">Open a file</MudText>
                 <MudButton Variant="Variant.Text" OnClick="CloseOpen">Close</MudButton>
             </div>
+            @if (_openError is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_openError</MudAlert>
+            }
             <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_isReady || _isImporting)" />
         </MudPaper>
     </MudOverlay>

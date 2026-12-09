@@ -17,6 +17,7 @@ public partial class Index : IAsyncDisposable
     private readonly ComicPageNavigator _navigator = new();
     private string? _pageInfo;
     private string? _loadError;
+    private string? _openError;
     private BrowserObjectUrlManager? _objectUrls;
     private bool _isLoading;
     private bool _isImporting;
@@ -131,12 +132,13 @@ public partial class Index : IAsyncDisposable
             return;
         }
 
-        await ReleaseCurrentComicAsync();
         _loadError = null;
+        _openError = null;
 
         IComicPageSource? reader = null;
         try
         {
+            await ReleaseCurrentComicAsync();
             if (StorageSettings.StorageEnabled)
             {
                 _pageInfo = "archive";
@@ -171,8 +173,7 @@ public partial class Index : IAsyncDisposable
         catch (Exception ex)
         {
             Logger.LogError(ex, "Unable to open archive {FileName}.", eventArgs.File.Name);
-            _loadError = $"Unable to open archive: {ex.Message}";
-            await InvokeAsync(StateHasChanged);
+            _openError = "Unable to open this archive. Choose another comic archive and try again.";
         }
         finally
         {
@@ -287,6 +288,7 @@ public partial class Index : IAsyncDisposable
 
     private void Open()
     {
+        _openError = null;
         _showOpen = true;
     }
 
