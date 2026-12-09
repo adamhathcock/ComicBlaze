@@ -57,7 +57,7 @@ export async function initialize(logLevel) {
 }
 
 export async function beginImport(fileName, archiveBytes) {
-    return await requestWithArchive("beginImport", [fileName], archiveBytes);
+    return await requestWithArchive("BeginImport", [fileName], archiveBytes);
 }
 
 function requestWithArchive(command, args, archiveBytes) {
@@ -67,49 +67,45 @@ function requestWithArchive(command, args, archiveBytes) {
 }
 
 export async function openArchive(id, fileName, archiveBytes) {
-    return await requestWithArchive("openArchive", [id, fileName], archiveBytes);
+    return await requestWithArchive("OpenArchive", [id, fileName], archiveBytes);
 }
 
 export async function getArchivePage(id, index) {
-    return await request("getArchivePage", [id, index]);
+    return await request("GetArchivePage", [id, index]);
 }
 
 export async function closeArchive(id) {
     if (worker) {
-        await request("closeArchive", [id]);
+        await request("CloseArchive", [id]);
     }
 }
 
 export async function extractImportPage(comicId) {
-    return await request("extractImportPage", [comicId]);
+    return await request("ExtractImportPage", [comicId]);
 }
 
-export async function completeArchiveImport(comicId) {
-    return await request("completeArchiveImport", [comicId]);
-}
-
-export async function completeImport(manifest) {
-    await request("completeImport", [manifest]);
+export async function completeImport(comicId) {
+    return await request("CompleteImport", [comicId]);
 }
 
 export async function abortImport(comicId) {
-    await request("abortImport", [comicId]);
+    await request("AbortImport", [comicId]);
 }
 
 export async function openComic(comicId) {
-    return await request("openComic", [comicId]);
+    return await request("OpenComic", [comicId]);
 }
 
 export async function getPage(comicId, pageIndex) {
-    return await request("getPage", [comicId, pageIndex]);
+    return await request("GetPage", [comicId, pageIndex]);
 }
 
 export async function listComics() {
-    return await request("listComics");
+    return await request("ListComics");
 }
 
 export async function deleteComic(comicId) {
-    await request("deleteComic", [comicId]);
+    await request("DeleteComic", [comicId]);
 }
 
 export async function getDiagnostics() {

@@ -14,7 +14,6 @@ namespace ComicBlaze.Workers;
 public static partial class ComicWorkerExports
 {
     private static readonly Dictionary<string, ComicReader> Readers = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, ComicArchiveImporter> Importers = new(StringComparer.Ordinal);
 
     [JSExport]
     public static async Task<string> OpenArchive(string id, string fileName, byte[] bytes)
@@ -44,7 +43,7 @@ public static partial class ComicWorkerExports
     {
         var page = await Readers[id].GetPageByIndex(index)
             ?? throw new ArgumentOutOfRangeException(nameof(index));
-        SetArchivePage(page.Bytes);
+        SetPageBytes(page.Bytes);
     }
 
     [JSExport]
@@ -57,47 +56,51 @@ public static partial class ComicWorkerExports
     }
 
     [JSExport]
-    public static async Task OpenImport(string id, string fileName, byte[] bytes)
+    public static async Task<string> BeginImport(string fileName, byte[] bytes)
     {
-        var importer = await ComicArchiveImporter.OpenAsync(new MemoryStream(bytes, writable: false), fileName);
-        Importers.Add(id, importer);
+        var id = await ComicWorkerLibrary.BeginImportAsync(fileName, bytes);
+        return JsonSerializer.Serialize(id, ComicWorkerJsonContext.Default.String);
     }
 
     [JSExport]
     public static async Task<string?> ExtractImportPage(string id)
     {
-        if (await Importers[id].GetNextPageAsync() is not { } page)
-        {
-            return null;
-        }
-
-        await WritePage(id, page.StoredPageIndex, page.Bytes);
-        return JsonSerializer.Serialize(
-            new ComicImportPage(page.Page.Name, page.TotalPages),
-            ComicWorkerJsonContext.Default.ComicImportPage);
+        var page = await ComicWorkerLibrary.ExtractImportPageAsync(id);
+        return page is null ? null : JsonSerializer.Serialize(page, ComicWorkerJsonContext.Default.ComicImportPage);
     }
 
     [JSExport]
-    public static string CompleteImport(string id)
+    public static async Task<string> CompleteImport(string id)
     {
-        var result = Importers[id].Complete();
-        return JsonSerializer.Serialize(result, ComicWorkerJsonContext.Default.ComicArchiveImportResult);
+        var manifest = await ComicWorkerLibrary.CompleteImportAsync(id);
+        return JsonSerializer.Serialize(manifest, ComicWorkerJsonContext.Default.StoredComicInfo);
     }
 
     [JSExport]
-    public static async Task CloseImport(string id)
+    public static Task AbortImport(string id) => ComicWorkerLibrary.AbortImportAsync(id);
+
+    [JSExport]
+    public static async Task<string> OpenComic(string id)
     {
-        if (Importers.Remove(id, out var importer))
-        {
-            await importer.DisposeAsync();
-        }
+        var manifest = await ComicWorkerLibrary.OpenComicAsync(id);
+        return JsonSerializer.Serialize(manifest, ComicWorkerJsonContext.Default.StoredComicInfo);
     }
 
-    [JSImport("writePage", "comic-worker")]
-    private static partial Task WritePage(string id, int pageIndex, byte[] bytes);
+    [JSExport]
+    public static Task GetPage(string id, int index) => ComicWorkerLibrary.GetPageAsync(id, index);
 
-    [JSImport("setArchivePage", "comic-worker")]
-    private static partial void SetArchivePage(byte[] bytes);
+    [JSExport]
+    public static async Task<string> ListComics()
+    {
+        var comics = await ComicWorkerLibrary.ListComicsAsync();
+        return JsonSerializer.Serialize(comics, ComicWorkerJsonContext.Default.StoredComicInfoArray);
+    }
+
+    [JSExport]
+    public static Task DeleteComic(string id) => ComicWorkerLibrary.DeleteComicAsync(id);
+
+    [JSImport("setPageBytes", "comic-worker")]
+    private static partial void SetPageBytes(byte[] bytes);
 }
 
 internal sealed record ComicImportPage(string Name, int TotalPages);
@@ -105,5 +108,6 @@ internal sealed record ComicImportPage(string Name, int TotalPages);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(IReadOnlyList<ComicPageIndex>))]
 [JsonSerializable(typeof(ComicImportPage))]
-[JsonSerializable(typeof(ComicArchiveImportResult))]
+[JsonSerializable(typeof(StoredComicInfo[]))]
+[JsonSerializable(typeof(string[]))]
 internal sealed partial class ComicWorkerJsonContext : JsonSerializerContext;

@@ -76,15 +76,9 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         return Module.InvokeAsync<ComicImportPage?>("extractImportPage", cancellationToken, comicId);
     }
 
-    internal ValueTask<ComicArchiveImportResult> CompleteArchiveImportAsync(string comicId, CancellationToken cancellationToken)
+    internal ValueTask<StoredComicInfo> CompleteImportAsync(string comicId, CancellationToken cancellationToken)
     {
-        return Module.InvokeAsync<ComicArchiveImportResult>("completeArchiveImport", cancellationToken, comicId);
-    }
-
-    public async Task CompleteImportAsync(StoredComicInfo manifest, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(manifest);
-        await Module.InvokeVoidAsync("completeImport", cancellationToken, manifest);
+        return Module.InvokeAsync<StoredComicInfo>("completeImport", cancellationToken, comicId);
     }
 
     public async Task AbortImportAsync(string comicId)

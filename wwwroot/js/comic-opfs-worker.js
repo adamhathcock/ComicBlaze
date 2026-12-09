@@ -1,27 +1,29 @@
-const storageDirectoryName = "comic-blaze";
-const manifestFileName = "manifest.json";
-const pagesDirectoryName = "pages";
 let logLevel = 3;
 let commandQueue = Promise.resolve();
-let archiveExports;
-// A serialized request receives the page through JS interop because JS exports cannot return Task<byte[]>.
-let archivePage;
+let workerExports;
+// Requests are serialized so a page buffer can be transferred without a JSON round trip.
+let pageBytes;
 
-async function loadArchiveExports() {
+async function loadWorkerExports() {
     const { dotnet } = await import("../_framework/dotnet.js");
     const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
     setModuleImports("comic-worker", {
-        writePage,
-        setArchivePage(bytes) {
-            archivePage = bytes;
+        async ensureDirectory(path) {
+            await getDirectory(path, true);
         },
+        readText,
+        writeText: writeFile,
+        readPage,
+        writeBytes: writeFile,
+        listDirectories,
+        removeDirectory,
+        log,
+        setPageBytes(bytes) {
+            pageBytes = bytes;
+        }
     });
     const exports = await getAssemblyExports(getConfig().mainAssemblyName);
     return exports.ComicBlaze.Workers.ComicWorkerExports;
-}
-
-function getArchiveExports() {
-    return archiveExports ??= loadArchiveExports();
 }
 
 // Matches Microsoft.Extensions.Logging.LogLevel: Trace=0 through None=6.
@@ -37,160 +39,79 @@ function log(level, message, details) {
     logger.call(console, `[Comic Blaze storage worker] ${message}`, details || "");
 }
 
-async function getComicRoot(create = true) {
-    const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle(storageDirectoryName, { create });
+async function getDirectory(path, create = false) {
+    let directory = await navigator.storage.getDirectory();
+    for (const name of path) {
+        directory = await directory.getDirectoryHandle(name, { create });
+    }
+    return directory;
 }
 
-async function getComicDirectory(comicId, create = false) {
-    const root = await getComicRoot(create);
-    return await root.getDirectoryHandle(comicId, { create });
+async function readFile(path, name) {
+    const directory = await getDirectory(path);
+    const handle = await directory.getFileHandle(name);
+    return await handle.getFile();
 }
 
-async function getPagesDirectory(comicDirectory, create = false) {
-    return await comicDirectory.getDirectoryHandle(pagesDirectoryName, { create });
+async function readText(path, name) {
+    try {
+        return await (await readFile(path, name)).text();
+    } catch (error) {
+        if (error.name === "NotFoundError") {
+            return null;
+        }
+        throw error;
+    }
 }
 
-async function writeFile(directory, name, bytes) {
+async function readPage(path, name) {
+    const file = await readFile(path, name);
+    pageBytes = new Uint8Array(await file.arrayBuffer());
+}
+
+async function writeFile(path, name, data) {
+    const directory = await getDirectory(path);
     const handle = await directory.getFileHandle(name, { create: true });
     const writable = await handle.createWritable();
     try {
-        await writable.write(bytes);
-    } finally {
+        await writable.write(data);
         await writable.close();
-    }
-}
-
-async function readFile(directory, name) {
-    const handle = await directory.getFileHandle(name);
-    const file = await handle.getFile();
-    return new Uint8Array(await file.arrayBuffer());
-}
-
-async function writeManifest(comicDirectory, manifest) {
-    await writeFile(comicDirectory, manifestFileName, new TextEncoder().encode(JSON.stringify(manifest)));
-}
-
-async function readManifest(comicDirectory) {
-    return JSON.parse(new TextDecoder().decode(await readFile(comicDirectory, manifestFileName)));
-}
-
-function pageFileName(pageIndex) {
-    return `${pageIndex}.page`;
-}
-
-async function beginImport(fileName, archiveBytes) {
-    const comicId = crypto.randomUUID();
-    const exports = await getArchiveExports();
-    try {
-        await exports.OpenImport(comicId, fileName, archiveBytes);
-        const comicDirectory = await getComicDirectory(comicId, true);
-        await getPagesDirectory(comicDirectory, true);
-        log(2, `Preparing OPFS storage for ${fileName}.`);
-        return comicId;
     } catch (error) {
-        try {
-            await abortImport(comicId);
-        } catch (cleanupError) {
-            log(3, "Unable to remove an incomplete import.", cleanupError);
-        }
+        await writable.abort().catch(() => {});
         throw error;
     }
 }
 
-async function writePage(comicId, pageIndex, pageBytes) {
-    const comicDirectory = await getComicDirectory(comicId);
-    await writeFile(await getPagesDirectory(comicDirectory), pageFileName(pageIndex), pageBytes);
-}
-
-async function completeImport(manifest) {
-    if (manifest.extractedPageCount !== manifest.pages.length) {
-        throw new Error("Cannot commit an incomplete comic import.");
-    }
-
-    const comicDirectory = await getComicDirectory(manifest.id);
-    await writeManifest(comicDirectory, manifest);
-    log(2, `Stored ${manifest.extractedPageCount} extracted pages for ${manifest.name}.`);
-}
-
-async function abortImport(comicId) {
+async function listDirectories(path) {
+    let directory;
     try {
-        const exports = await getArchiveExports();
-        await exports.CloseImport(comicId);
-    } finally {
-        try {
-            await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
-        } catch (error) {
-            if (error.name !== "NotFoundError") {
-                throw error;
-            }
-        }
-    }
-}
-
-async function openArchive(id, fileName, archiveBytes) {
-    const exports = await getArchiveExports();
-    return JSON.parse(await exports.OpenArchive(id, fileName, archiveBytes));
-}
-
-async function getArchivePage(id, index) {
-    const exports = await getArchiveExports();
-    try {
-        await exports.GetArchivePage(id, index);
-        return archivePage;
-    } finally {
-        archivePage = undefined;
-    }
-}
-
-async function openComic(comicId) {
-    const manifest = await readManifest(await getComicDirectory(comicId));
-    if (manifest.extractedPageCount !== manifest.pages.length) {
-        throw new Error("This comic import is incomplete.");
-    }
-
-    return manifest;
-}
-
-async function getPage(comicId, pageIndex) {
-    const comicDirectory = await getComicDirectory(comicId);
-    return await readFile(await getPagesDirectory(comicDirectory), pageFileName(pageIndex));
-}
-
-async function listComics() {
-    let root;
-    try {
-        root = await getComicRoot(false);
+        directory = await getDirectory(path);
     } catch (error) {
         if (error.name === "NotFoundError") {
-            return [];
+            return "[]";
         }
-
         throw error;
     }
 
-    const comics = [];
-    for await (const [, handle] of root.entries()) {
-        if (handle.kind !== "directory") {
-            continue;
-        }
-
-        try {
-            const manifest = await readManifest(handle);
-            if (manifest.extractedPageCount === manifest.pages.length) {
-                comics.push(manifest);
-            }
-        } catch (error) {
-            log(3, "Ignoring incomplete stored comic.", error);
+    const names = [];
+    for await (const [name, handle] of directory.entries()) {
+        if (handle.kind === "directory") {
+            names.push(name);
         }
     }
 
-    return comics.sort((left, right) => right.storedAt.localeCompare(left.storedAt));
+    return JSON.stringify(names);
 }
 
-async function deleteComic(comicId) {
-    await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
-    log(2, `Deleted stored comic ${comicId}.`);
+async function removeDirectory(parentPath, name, ignoreMissing) {
+    try {
+        const directory = await getDirectory(parentPath);
+        await directory.removeEntry(name, { recursive: true });
+    } catch (error) {
+        if (!ignoreMissing || error.name !== "NotFoundError") {
+            throw error;
+        }
+    }
 }
 
 async function getDiagnostics() {
@@ -205,52 +126,26 @@ async function getDiagnostics() {
 
 async function dispatch(command, args) {
     switch (command) {
-        case "openArchive":
-            return await openArchive(...args);
-        case "getArchivePage":
-            return await getArchivePage(...args);
-        case "closeArchive":
-            await (await getArchiveExports()).CloseArchive(args[0]);
-            return null;
         case "initialize":
             logLevel = args[0];
             return await getDiagnostics();
-        case "beginImport":
-            return await beginImport(args[0], args[1]);
-        case "extractImportPage": {
-            const page = await (await getArchiveExports()).ExtractImportPage(args[0]);
-            return page === null ? null : JSON.parse(page);
-        }
-        case "completeArchiveImport": {
-            const exports = await getArchiveExports();
-            try {
-                return JSON.parse(exports.CompleteImport(args[0]));
-            } finally {
-                await exports.CloseImport(args[0]);
-            }
-        }
-        case "completeImport":
-            await completeImport(args[0]);
-            return null;
-        case "abortImport":
-            await abortImport(args[0]);
-            return null;
-        case "openComic":
-            return await openComic(args[0]);
-        case "getPage":
-            return await getPage(args[0], args[1]);
-        case "listComics":
-            return await listComics();
-        case "deleteComic":
-            await deleteComic(args[0]);
-            return null;
         case "getDiagnostics":
             return await getDiagnostics();
         case "setLogLevel":
             logLevel = args[0];
             return null;
-        default:
-            throw new Error(`Unknown worker command: ${command}`);
+    }
+
+    const exports = await (workerExports ??= loadWorkerExports());
+    if (!Object.hasOwn(exports, command)) {
+        throw new Error(`Unknown worker command: ${command}`);
+    }
+
+    try {
+        const result = await exports[command](...args);
+        return pageBytes ?? (typeof result === "string" ? JSON.parse(result) : null);
+    } finally {
+        pageBytes = undefined;
     }
 }
 

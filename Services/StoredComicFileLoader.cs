@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using ComicBlaze.Components;
@@ -33,22 +32,8 @@ internal static class StoredComicFileLoader
                 await reportProgress(new ComicImportProgress("Importing", page.Name, completedPages, page.TotalPages));
             }
 
-            var result = await storage.CompleteArchiveImportAsync(comicId, cancellationToken);
-            if (result.Pages.Count == 0)
-            {
-                throw new InvalidDataException("The archive does not contain a supported image page.");
-            }
-
-            var manifest = new StoredComicInfo(
-                comicId,
-                file.Name,
-                file.Size,
-                DateTimeOffset.UtcNow.ToString("O"),
-                result.Pages,
-                result.Pages.Count,
-                result.PageFileIndexes);
-            await reportProgress(new ComicImportProgress("Finalizing", null, completedPages, result.Pages.Count));
-            await storage.CompleteImportAsync(manifest, cancellationToken);
+            await reportProgress(new ComicImportProgress("Finalizing", null, completedPages, completedPages));
+            var manifest = await storage.CompleteImportAsync(comicId, cancellationToken);
             return new OpfsComicReader(storage, manifest);
         }
         catch
