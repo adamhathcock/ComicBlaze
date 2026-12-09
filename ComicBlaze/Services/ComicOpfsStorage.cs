@@ -64,17 +64,31 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         }
     }
 
-    internal async Task<string> BeginImportAsync(
+    internal async Task InitializeForImportAsync(LogLevel logLevel)
+    {
+        try
+        {
+            await InitializeAsync(logLevel);
+        }
+        catch (Exception exception) when (exception is JSException or NotSupportedException)
+        {
+            throw new ComicLibraryStorageException(
+                false,
+                "Library storage is unavailable.",
+                exception
+            );
+        }
+    }
+
+    internal ValueTask<string> BeginImportAsync(
         string fileName,
         byte[] archiveBytes,
-        LogLevel logLevel,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        await InitializeAsync(logLevel);
         cancellationToken.ThrowIfCancellationRequested();
-        return await Module.InvokeBrowserAsync<string>("beginImport", fileName, archiveBytes);
+        return InvokeImportAsync<string>("beginImport", null, fileName, archiveBytes);
     }
 
     internal ValueTask<ComicImportPage?> ExtractImportPageAsync(
@@ -82,11 +96,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        return Module.InvokeBrowserAsync<ComicImportPage?>(
-            "extractImportPage",
-            cancellationToken,
-            comicId
-        );
+        return InvokeImportAsync<ComicImportPage?>("extractImportPage", cancellationToken, comicId);
     }
 
     internal ValueTask<StoredComicInfo> CompleteImportAsync(
@@ -94,11 +104,29 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        return Module.InvokeBrowserAsync<StoredComicInfo>(
-            "completeImport",
+        return InvokeImportAsync<StoredComicInfo>("completeImport", cancellationToken, comicId);
+    }
+
+    private async ValueTask<T> InvokeImportAsync<T>(
+        string operation,
+        CancellationToken? cancellationToken,
+        params object?[] args
+    )
+    {
+        var result = await Module.InvokeBrowserAsync<ImportResponse<T>>(
+            operation,
             cancellationToken,
-            comicId
+            args
         );
+        if (result.StorageFailure is not null)
+        {
+            throw new ComicLibraryStorageException(
+                result.StorageFailure == "quota",
+                result.Message
+            );
+        }
+
+        return result.Value;
     }
 
     public async Task AbortImportAsync(string comicId)
@@ -186,6 +214,8 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     private IJSObjectReference Module =>
         _module ?? throw new InvalidOperationException("The OPFS worker has not been initialized.");
 
+    private sealed record ImportResponse<T>(T Value, string? StorageFailure, string? Message);
+
     public async ValueTask DisposeAsync()
     {
         if (_module is not null)
@@ -204,4 +234,13 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
 
         _initializationLock.Dispose();
     }
+}
+
+internal sealed class ComicLibraryStorageException(
+    bool isQuotaExceeded,
+    string? message,
+    Exception? innerException = null
+) : Exception(message, innerException)
+{
+    public bool IsQuotaExceeded { get; } = isQuotaExceeded;
 }

@@ -21,14 +21,10 @@ internal static class StoredComicFileLoader
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(reportProgress);
 
+        await storage.InitializeForImportAsync(logLevel);
         var archiveBytes = await ComicArchiveFileLoader.ReadArchiveAsync(file, cancellationToken);
         await reportProgress(new ComicImportProgress("Opening archive", null, 0, 0));
-        var comicId = await storage.BeginImportAsync(
-            file.Name,
-            archiveBytes,
-            logLevel,
-            cancellationToken
-        );
+        var comicId = await storage.BeginImportAsync(file.Name, archiveBytes, cancellationToken);
         try
         {
             var completedPages = 0;

@@ -102,7 +102,7 @@
 </dialog>
 
 <dialog @ref="_openFileDialog" class="reader-dialog mud-elevation-8" aria-labelledby="open-file-title"
-        @oncancel:preventDefault="_isOpeningFile">
+        @oncancel:preventDefault="_isOpeningFile" @onclose="ClearOpenFile">
     <form method="dialog" class="reader-dialog-header">
         <MudText Typo="Typo.h5" id="open-file-title">Open a file</MudText>
         <MudButton Class="reader-action" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
@@ -112,6 +112,18 @@
         {
             <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_openError</MudAlert>
         }
+        @if (_directReadFile is not null)
+        {
+            <MudButton Class="reader-action mb-4" Color="Color.Primary" Variant="Variant.Filled"
+                       OnClick="RetryDirectReading">Try reading directly</MudButton>
+        }
+        <label class="open-mode">
+            <span>Opening mode</span>
+            <select @bind="_openingMode" disabled="@_isOpeningFile">
+                <option value="@OpeningMode.ReadDirectly">Read directly</option>
+                <option value="@OpeningMode.ImportToLibrary">Import to library</option>
+            </select>
+        </label>
         <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_isReady || _isOpeningFile)"
                    aria-label="Comic archive" autofocus="autofocus" />
         @if (_isOpeningFile)

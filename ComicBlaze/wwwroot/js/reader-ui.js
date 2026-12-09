@@ -1,10 +1,7 @@
-const readerListeners = new WeakMap();
-
 export function attach(reader, component) {
     const listeners = new AbortController();
-    readerListeners.set(reader, listeners);
     const options = { signal: listeners.signal };
-    const isViewing = () => reader.classList.contains("viewer-mode");
+    const isViewing = () => reader.isConnected && reader.classList.contains("viewer-mode");
     const openMenu = () => reader.querySelector(".reader-menu[open]");
     let tap;
 
@@ -42,7 +39,8 @@ export function attach(reader, component) {
             closeMenu(menu, false);
         }
 
-        tap = isViewing() && event.isPrimary && event.button === 0 && event.target.matches(".reader-page")
+        tap = isViewing() && reader.contains(event.target)
+                && event.isPrimary && event.button === 0 && event.target.matches(".reader-page")
             ? { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp }
             : null;
     }, options);
@@ -82,11 +80,8 @@ export function attach(reader, component) {
             change.catch(console.warn);
         }
     }, options);
-}
 
-export function detach(reader) {
-    readerListeners.get(reader)?.abort();
-    readerListeners.delete(reader);
+    return { detach: () => listeners.abort() };
 }
 
 export function focusReader(reader, viewing) {

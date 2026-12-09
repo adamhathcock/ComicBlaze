@@ -3,23 +3,25 @@ let commandQueue = Promise.resolve();
 let workerExports;
 // Requests are serialized so a page buffer can be transferred without a JSON round trip.
 let pageBytes;
+let importStorageFailure;
 
 // Separate workers in different tabs can reuse a directory name after deletion.
 const libraryLock = "comic-blaze:library";
 const lockedLibraryCommands = new Set(["AbortImport", "DeleteComic", "GetPage"]);
+const importCommands = new Set(["BeginImport", "ExtractImportPage", "CompleteImport"]);
 
 async function loadWorkerExports() {
     const { dotnet } = await import("../_framework/dotnet.js");
     const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
     setModuleImports("comic-worker", {
         async ensureDirectory(path) {
-            await getDirectory(path, true);
+            await useImportStorage(() => getDirectory(path, true));
         },
-        tryCreateDirectory,
+        tryCreateDirectory: (path, name) => useImportStorage(() => tryCreateDirectory(path, name)),
         readText,
-        writeText: writeFile,
+        writeText: (path, name, data) => useImportStorage(() => writeFile(path, name, data)),
         readPage,
-        writeBytes: writeFile,
+        writeBytes: (path, name, data) => useImportStorage(() => writeFile(path, name, data)),
         listDirectories,
         removeDirectory,
         log,
@@ -107,6 +109,16 @@ async function writeFile(path, name, data) {
     }
 }
 
+async function useImportStorage(operation) {
+    try {
+        return await operation();
+    } catch (error) {
+        // Preserve OPFS context across the call into .NET, which only returns exception text.
+        importStorageFailure = error.name === "QuotaExceededError" ? "quota" : "unavailable";
+        throw error;
+    }
+}
+
 async function listDirectories(path) {
     let directory;
     try {
@@ -166,14 +178,23 @@ async function dispatch(command, args) {
         throw new Error(`Unknown worker command: ${command}`);
     }
 
+    const isImport = importCommands.has(command);
     try {
         const runCommand = () => exports[command](...args);
         const result = lockedLibraryCommands.has(command)
             ? await navigator.locks.request(libraryLock, runCommand)
             : await runCommand();
-        return pageBytes ?? (typeof result === "string" ? JSON.parse(result) : null);
+        const value = pageBytes ?? (typeof result === "string" ? JSON.parse(result) : null);
+        return isImport ? { value } : value;
+    } catch (error) {
+        if (isImport && importStorageFailure) {
+            log(4, `Library storage failed during ${command}.`, error);
+            return { storageFailure: importStorageFailure, message: String(error) };
+        }
+        throw error;
     } finally {
         pageBytes = undefined;
+        importStorageFailure = undefined;
     }
 }
 

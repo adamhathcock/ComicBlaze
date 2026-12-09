@@ -26,6 +26,7 @@ public partial class Index : IAsyncDisposable
     private ElementReference _pagesDialog;
     private ElementReference _aboutDialog;
     private IJSObjectReference? _readerUi;
+    private IJSObjectReference? _readerListeners;
     private DotNetObjectReference<Index>? _readerReference;
     private bool _viewerMode;
     private bool _showControls;
@@ -34,6 +35,8 @@ public partial class Index : IAsyncDisposable
     private string? _renderedComicUrl;
     private bool _isLoading;
     private bool _isOpeningFile;
+    private OpeningMode _openingMode;
+    private IBrowserFile? _directReadFile;
     private bool _isImporting;
     private int _importCompleted;
     private int _importTotal;
@@ -78,7 +81,11 @@ public partial class Index : IAsyncDisposable
                 await StorageSettings.InitializeAsync();
                 _readerUi = await JS.ImportModuleAsync("./js/reader-ui.js");
                 _readerReference = DotNetObjectReference.Create(this);
-                await _readerUi.InvokeBrowserVoidAsync("attach", _readerElement, _readerReference);
+                _readerListeners = await _readerUi.InvokeBrowserAsync<IJSObjectReference>(
+                    "attach",
+                    _readerElement,
+                    _readerReference
+                );
             }
             catch (JSException exception)
             {
@@ -156,7 +163,19 @@ public partial class Index : IAsyncDisposable
         }
     }
 
-    private async Task ReadFile(InputFileChangeEventArgs eventArgs)
+    private Task ReadFile(InputFileChangeEventArgs eventArgs)
+    {
+        return OpenFileAsync(eventArgs.File, _openingMode == OpeningMode.ImportToLibrary);
+    }
+
+    private Task RetryDirectReading()
+    {
+        return _directReadFile is { } file
+            ? OpenFileAsync(file, import: false)
+            : Task.CompletedTask;
+    }
+
+    private async Task OpenFileAsync(IBrowserFile file, bool import)
     {
         if (!_isReady || _isOpeningFile)
         {
@@ -165,14 +184,12 @@ public partial class Index : IAsyncDisposable
 
         _isOpeningFile = true;
         var request = ++_comicOpenRequest;
-        _loadError = null;
-        _openError = null;
+        ClearOpenFile();
 
         IComicPageSource? reader = null;
         try
         {
-            await ReplaceCurrentComicAsync(null);
-            if (StorageSettings.StorageEnabled)
+            if (import)
             {
                 _pageInfo = "archive";
                 _importStage = "Opening archive";
@@ -182,17 +199,18 @@ public partial class Index : IAsyncDisposable
                 _isLoading = true;
                 await InvokeAsync(StateHasChanged);
                 reader = await StoredComicFileLoader.ImportAsync(
-                    eventArgs.File,
+                    file,
                     OpfsStorage,
                     StorageSettings.LogLevel,
-                    ReportImportProgressAsync
+                    progress =>
+                        IsCurrentOpen(request)
+                            ? ReportImportProgressAsync(progress)
+                            : Task.CompletedTask
                 );
-                _isImporting = false;
-                _isLoading = false;
             }
             else
             {
-                reader = await ComicArchiveFileLoader.OpenAsync(eventArgs.File, JS);
+                reader = await ComicArchiveFileLoader.OpenAsync(file, JS);
             }
 
             if (!IsCurrentOpen(request))
@@ -200,6 +218,8 @@ public partial class Index : IAsyncDisposable
                 return;
             }
 
+            _isImporting = false;
+            _loadError = null;
             var replacement = ReplaceCurrentComicAsync(reader);
             reader = null;
             await replacement;
@@ -216,6 +236,15 @@ public partial class Index : IAsyncDisposable
 
             if (CurrentPage is null)
             {
+                if (Reader is OpfsComicReader imported)
+                {
+                    await OpfsStorage.DeleteAsync(imported.Manifest.Id);
+                    if (IsCurrentOpen(request))
+                    {
+                        await ReplaceCurrentComicAsync(null);
+                    }
+                }
+
                 throw new InvalidOperationException(
                     _loadError ?? "The archive has no readable pages."
                 );
@@ -224,11 +253,25 @@ public partial class Index : IAsyncDisposable
             await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _openFileDialog);
             EnterViewer();
         }
-        catch (Exception ex)
+        catch (ComicLibraryStorageException ex)
         {
-            Logger.LogError(ex, "Unable to open archive {FileName}.", eventArgs.File.Name);
             if (IsCurrentOpen(request))
             {
+                Logger.LogWarning(ex, "Unable to import {FileName} to the library.", file.Name);
+                _openError = ex.IsQuotaExceeded
+                    ? "There isn't enough browser storage to import this comic."
+                    : "The browser's library storage is unavailable.";
+                if (ComicArchiveOptions.CanTryDirectReading(file.Name))
+                {
+                    _directReadFile = file;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (IsCurrentOpen(request))
+            {
+                Logger.LogError(ex, "Unable to open archive {FileName}.", file.Name);
                 _openError =
                     "Unable to open this archive. Choose another comic archive and try again.";
             }
@@ -391,8 +434,17 @@ public partial class Index : IAsyncDisposable
 
     private async Task Open()
     {
-        _openError = null;
+        ClearOpenFile();
+        _openingMode = StorageSettings.StorageEnabled
+            ? OpeningMode.ImportToLibrary
+            : OpeningMode.ReadDirectly;
         await ShowDialogAsync(_openFileDialog, resetForm: true);
+    }
+
+    private void ClearOpenFile()
+    {
+        _openError = null;
+        _directReadFile = null;
     }
 
     private async Task ShowDialogAsync(ElementReference dialog, bool resetForm = false)
@@ -450,6 +502,12 @@ public partial class Index : IAsyncDisposable
         return InvokeAsync(StateHasChanged);
     }
 
+    private enum OpeningMode
+    {
+        ReadDirectly,
+        ImportToLibrary,
+    }
+
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
@@ -460,9 +518,14 @@ public partial class Index : IAsyncDisposable
             await _objectUrls.DisposeAsync();
         }
 
+        if (_readerListeners is not null)
+        {
+            await _readerListeners.InvokeBrowserVoidAsync("detach");
+            await _readerListeners.DisposeAsync();
+        }
+
         if (_readerUi is not null)
         {
-            await _readerUi.InvokeBrowserVoidAsync("detach", _readerElement);
             await _readerUi.DisposeAsync();
         }
 

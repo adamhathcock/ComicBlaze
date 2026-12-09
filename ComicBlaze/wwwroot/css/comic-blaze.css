@@ -101,8 +101,7 @@
 }
 
 .viewer-mode .reader-controls {
-    position: absolute;
-    inset: auto 0 0;
+    order: 1;
     padding-bottom: max(4px, env(safe-area-inset-bottom));
     justify-content: center;
 }
@@ -111,7 +110,9 @@
     bottom: 100%;
 }
 
-.controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
+.viewer-mode .controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
+    position: absolute;
+    inset: auto 0 0;
     opacity: 0;
     pointer-events: none;
 }
@@ -201,6 +202,24 @@
 .reader-dialog input::file-selector-button {
     min-height: 44px;
     font: inherit;
+}
+
+.open-mode {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.open-mode select {
+    min-height: 44px;
+    max-width: 100%;
+    padding-inline: 8px;
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: inherit;
 }
 
 .page-list {
