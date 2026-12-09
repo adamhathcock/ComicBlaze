@@ -33,40 +33,35 @@
     }
     else
     {
-        <MudSimpleTable Hover="true">
-            <thead>
-                <tr>
-                    <th>Comic</th>
-                    <th>Pages</th>
-                    <th>Source size</th>
-                    <th>Stored</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var comic in _comics)
-                {
-                    <tr>
-                        <td>@comic.Name</td>
-                        <td>@comic.ExtractedPageCount / @comic.Pages.Count</td>
-                        <td>@FormatBytes(comic.ArchiveBytes)</td>
-                        <td>@FormatStoredAt(comic.StoredAt)</td>
-                        <td>
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
-                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
+        <MudTable Items="_comics" Hover="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Comic</MudTh>
+                <MudTh>Pages</MudTh>
+                <MudTh>Source size</MudTh>
+                <MudTh>Stored</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="comic">
+                <MudTd DataLabel="Comic"><span class="comic-file-name">@comic.Name</span></MudTd>
+                <MudTd DataLabel="Pages">@comic.ExtractedPageCount / @comic.Pages.Count</MudTd>
+                <MudTd DataLabel="Source size">@FormatBytes(comic.ArchiveBytes)</MudTd>
+                <MudTd DataLabel="Stored">@FormatStoredAt(comic.StoredAt)</MudTd>
+                <MudTd>
+                    <div class="d-flex flex-wrap gap-1">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
+                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
+                    </div>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
     }
 
     @if (_selectedComic is not null)
     {
         <MudPaper Elevation="1" Class="pa-4 mt-4">
             <div class="d-flex align-center justify-space-between mb-3">
-                <MudText Typo="Typo.h6">Files in @_selectedComic.Name</MudText>
+                <MudText Typo="Typo.h6" Class="comic-file-name">Files in @_selectedComic.Name</MudText>
                 <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="CloseFileBrowser">Close</MudButton>
             </div>
             <MudSimpleTable Dense="true" Hover="true">
@@ -76,7 +71,7 @@
                 <tbody>
                     @foreach (var page in _selectedComic.Pages)
                     {
-                        <tr><td>@(page.Name)</td><td>@(page.ContentType)</td></tr>
+                        <tr><td class="comic-file-name">@(page.Name)</td><td>@(page.ContentType)</td></tr>
                     }
                 </tbody>
             </MudSimpleTable>

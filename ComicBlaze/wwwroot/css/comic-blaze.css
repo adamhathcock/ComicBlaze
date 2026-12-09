@@ -30,6 +30,7 @@
 .open-file-dialog {
     width: min(560px, calc(100% - 2rem));
     max-height: calc(100dvh - 2rem);
+    margin: auto;
     border: 0;
     border-radius: var(--mud-default-borderradius);
     background-color: var(--mud-palette-surface);
@@ -42,4 +43,8 @@
 
 .open-file-dialog input {
     max-width: 100%;
+}
+
+.comic-file-name {
+    overflow-wrap: anywhere;
 }
