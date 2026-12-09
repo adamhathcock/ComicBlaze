@@ -7,6 +7,7 @@ namespace ComicBlaze.Services;
 
 internal sealed class ComicPageNavigator : IAsyncDisposable
 {
+    private readonly object _stateLock = new();
     private IComicPageSource? _reader;
     private CancellationTokenSource? _pageLoadCancellation;
     private long _pageRequestId;
@@ -15,33 +16,58 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
 
     public ComicReaderPage? CurrentPage { get; private set; }
 
+    public Func<string, Task>? LoadingPage { get; set; }
+
+    public Func<string, Task>? LoadedPage { get; set; }
+
     public Task LoadAsync(int pageIndex, Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
     {
-        var reader = _reader;
-        return reader is null
-            ? Task.CompletedTask
-            : LoadAsync(cancellationToken => reader.GetPageByIndex(pageIndex, cancellationToken), displayPage);
+        IComicPageSource? reader;
+        ComicPageIndex page;
+        lock (_stateLock)
+        {
+            reader = _reader;
+            if (reader is null || pageIndex < 0 || pageIndex >= reader.Index.Count)
+            {
+                return Task.CompletedTask;
+            }
+
+            page = reader.Index[pageIndex];
+        }
+
+        return LoadAsync(reader, page.Name, cancellationToken => reader.GetPageByIndex(pageIndex, cancellationToken), displayPage);
     }
 
     public Task LoadAsync(ComicPageIndex page, Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
     {
         ArgumentNullException.ThrowIfNull(page);
 
-        var reader = _reader;
+        IComicPageSource? reader;
+        lock (_stateLock)
+        {
+            reader = _reader;
+        }
+
         return reader is null
             ? Task.CompletedTask
-            : LoadAsync(cancellationToken => reader.GetPage(page, cancellationToken), displayPage);
+            : LoadAsync(reader, page.Name, cancellationToken => reader.GetPage(page, cancellationToken), displayPage);
     }
 
     public async Task ReplaceReaderAsync(IComicPageSource? reader)
     {
-        Interlocked.Increment(ref _pageRequestId);
-        var cancellation = Interlocked.Exchange(ref _pageLoadCancellation, null);
-        Cancel(cancellation);
+        IComicPageSource? previousReader;
+        CancellationTokenSource? cancellation;
+        lock (_stateLock)
+        {
+            _pageRequestId++;
+            cancellation = _pageLoadCancellation;
+            _pageLoadCancellation = null;
+            previousReader = _reader;
+            _reader = reader;
+            CurrentPage = null;
+        }
 
-        var previousReader = _reader;
-        _reader = reader;
-        CurrentPage = null;
+        Cancel(cancellation);
         if (previousReader is not null)
         {
             await previousReader.DisposeAsync();
@@ -49,25 +75,44 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
     }
 
     private async Task LoadAsync(
+        IComicPageSource reader,
+        string pageName,
         Func<CancellationToken, ValueTask<ComicReaderPage?>> getPage,
         Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
     {
         ArgumentNullException.ThrowIfNull(displayPage);
 
-        var cancellation = new CancellationTokenSource();
-        var previousCancellation = Interlocked.Exchange(ref _pageLoadCancellation, cancellation);
-        Cancel(previousCancellation);
-        var requestId = Interlocked.Increment(ref _pageRequestId);
-
-        try
+        CancellationTokenSource cancellation;
+        CancellationTokenSource? previousCancellation;
+        long requestId;
+        lock (_stateLock)
         {
-            var page = await getPage(cancellation.Token);
-            if (page is null || !IsCurrentRequest(requestId))
+            if (!ReferenceEquals(reader, _reader))
             {
                 return;
             }
 
-            if (await displayPage(page, () => IsCurrentRequest(requestId)) && IsCurrentRequest(requestId))
+            cancellation = new CancellationTokenSource();
+            previousCancellation = _pageLoadCancellation;
+            _pageLoadCancellation = cancellation;
+            requestId = ++_pageRequestId;
+        }
+
+        Cancel(previousCancellation);
+        try
+        {
+            if (LoadingPage is not null)
+            {
+                await LoadingPage(pageName);
+            }
+
+            var page = await getPage(cancellation.Token);
+            if (page is null || !IsCurrentRequest(reader, requestId))
+            {
+                return;
+            }
+
+            if (await displayPage(page, () => IsCurrentRequest(reader, requestId)) && IsCurrentRequest(reader, requestId))
             {
                 CurrentPage = page;
             }
@@ -76,20 +121,35 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         {
             // A newer page request superseded this one.
         }
-        catch (ObjectDisposedException) when (!IsCurrentRequest(requestId))
+        catch (ObjectDisposedException) when (!IsCurrentRequest(reader, requestId))
         {
             // The active archive was replaced while this request was pending.
         }
         finally
         {
-            Interlocked.CompareExchange(ref _pageLoadCancellation, null, cancellation);
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_pageLoadCancellation, cancellation))
+                {
+                    _pageLoadCancellation = null;
+                }
+            }
+
+            if (IsCurrentRequest(reader, requestId) && LoadedPage is not null)
+            {
+                await LoadedPage(pageName);
+            }
+
             cancellation.Dispose();
         }
     }
 
-    private bool IsCurrentRequest(long requestId)
+    private bool IsCurrentRequest(IComicPageSource reader, long requestId)
     {
-        return requestId == Interlocked.Read(ref _pageRequestId);
+        lock (_stateLock)
+        {
+            return ReferenceEquals(reader, _reader) && requestId == _pageRequestId;
+        }
     }
 
     private static void Cancel(CancellationTokenSource? cancellation)
@@ -100,7 +160,7 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         }
         catch (ObjectDisposedException)
         {
-            // The matching request completed between the exchange and cancellation.
+            // The matching request completed between the replacement and cancellation.
         }
     }
 

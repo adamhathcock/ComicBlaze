@@ -1,9 +1,18 @@
 # ComicBlaze
 A CBR/CBZ Viewer using Blazor WebAssembly
 
-Use via github pages: https://adamhathcock.github.io/ComicBlaze/
+Comic Blaze is deployed to Cloudflare Pages. The production site must send the
+COOP and COEP headers in `wwwroot/_headers`; archive processing uses managed
+WebAssembly threads and will not run without cross-origin isolation.
 
-Heavy lifting done with Sharpcompress to load a local CBR/CBZ (or any archive really) in the browser to view images.
+Configure Cloudflare Pages with build command `./publish.sh` and output
+directory `publish/wwwroot`. For local threaded archive testing, run
+`./publish.sh` followed by `npx wrangler pages dev publish/wwwroot`; the .NET
+Dev Server does not add the required response headers.
+
+SharpCompress 0.50.3 loads local comic archives in the browser. Direct viewing uses
+random-access archive formats; OPFS imports also support forward-only formats and
+extract solid RAR/7z archives sequentially.
 
 This is very much a toy project for Blazor WASM learning.
 
@@ -13,4 +22,4 @@ Install the C# by ReSharper extension (`JetBrains.resharper-code`) and use the .
 
 - Press `F5` and select **ReSharper: Launch ComicBlaze** to use the `Comicblaze` launch profile with the ReSharper debugger.
 - Run the **Watch ComicBlaze** task for Hot Reload.
-- Run **Publish ComicBlaze GitHub Pages site** to execute the existing `publish.sh` workflow, which replaces the generated `docs` site.
+- Run `./publish.sh` to create the Cloudflare Pages output in `publish/wwwroot`.

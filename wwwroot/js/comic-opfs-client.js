@@ -34,12 +34,12 @@ function createWorker() {
     });
 }
 
-function request(command, ...args) {
+function request(command, args = [], transferables = []) {
     createWorker();
     const id = ++nextRequestId;
     return new Promise((resolve, reject) => {
         pendingRequests.set(id, { resolve, reject });
-        worker.postMessage({ id, command, args });
+        worker.postMessage({ id, command, args }, transferables);
     });
 }
 
@@ -48,23 +48,33 @@ export async function initialize(logLevel) {
         return { isSupported: false, isPersistent: false, usageBytes: 0, quotaBytes: 0 };
     }
 
-    return await request("initialize", logLevel);
+    return await request("initialize", [logLevel]);
 }
 
-export async function importComic(fileName, archiveBytes) {
-    return await request("importComic", fileName, archiveBytes);
+export async function beginImport(fileName, archiveBytes) {
+    return await request("beginImport", [fileName, archiveBytes]);
+}
+
+export async function writePage(comicId, pageIndex, pageBytes) {
+    // JS interop can expose a view over the WASM heap, whose buffer is not transferable.
+    const transferableBytes = new Uint8Array(pageBytes);
+    await request("writePage", [comicId, pageIndex, transferableBytes], [transferableBytes.buffer]);
+}
+
+export async function completeImport(manifest) {
+    await request("completeImport", [manifest]);
+}
+
+export async function abortImport(comicId) {
+    await request("abortImport", [comicId]);
 }
 
 export async function openComic(comicId) {
-    return await request("openComic", comicId);
+    return await request("openComic", [comicId]);
 }
 
 export async function getPage(comicId, pageIndex) {
-    return await request("getPage", comicId, pageIndex);
-}
-
-export async function closeComic(comicId) {
-    await request("closeComic", comicId);
+    return await request("getPage", [comicId, pageIndex]);
 }
 
 export async function listComics() {
@@ -72,7 +82,7 @@ export async function listComics() {
 }
 
 export async function deleteComic(comicId) {
-    await request("deleteComic", comicId);
+    await request("deleteComic", [comicId]);
 }
 
 export async function getDiagnostics() {
@@ -84,7 +94,7 @@ export async function requestPersistentStorage() {
 }
 
 export async function setLogLevel(logLevel) {
-    await request("setLogLevel", logLevel);
+    await request("setLogLevel", [logLevel]);
 }
 
 export function dispose() {

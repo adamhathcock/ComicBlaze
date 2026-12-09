@@ -18,10 +18,15 @@ public partial class Index : IAsyncDisposable
     private string? _loadError;
     private BrowserObjectUrlManager? _objectUrls;
     private bool _isLoading;
+    private bool _isImporting;
+    private int _importCompleted;
+    private int _importTotal;
+    private string? _importStage;
     private bool _showAbout;
     private bool _showOpen;
     private bool _showPages;
     private bool _isReady;
+    private bool _threadingReady;
     private string? _openedStoredComicId;
 
     private IComicPageSource? Reader => _navigator.Reader;
@@ -29,6 +34,8 @@ public partial class Index : IAsyncDisposable
     private ComicReaderPage? CurrentPage => _navigator.CurrentPage;
 
     private string? ComicUrl => _objectUrls?.CurrentUrl;
+
+    private double ImportProgressPercent => _importTotal == 0 ? 0 : 100d * _importCompleted / _importTotal;
 
     [Inject]
     private IJSRuntime JS { get; set; } = default!;
@@ -38,6 +45,9 @@ public partial class Index : IAsyncDisposable
 
     [Inject]
     private ComicOpfsStorage OpfsStorage { get; set; } = default!;
+
+    [Inject]
+    private WasmThreading Threading { get; set; } = default!;
 
     [Inject]
     private ILogger<Index> Logger { get; set; } = default!;
@@ -52,8 +62,19 @@ public partial class Index : IAsyncDisposable
             _objectUrls = new BrowserObjectUrlManager(JS);
             await _objectUrls.InitializeAsync();
             await StorageSettings.InitializeAsync();
-            _isReady = true;
-            await OpenRequestedStoredComicAsync();
+            try
+            {
+                await Threading.VerifyAsync();
+                _threadingReady = true;
+                _isReady = true;
+                await OpenRequestedStoredComicAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "WebAssembly threading is unavailable.");
+                _loadError = ex.Message;
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 
@@ -107,6 +128,11 @@ public partial class Index : IAsyncDisposable
 
     private async Task ReadFile(InputFileChangeEventArgs eventArgs)
     {
+        if (!_threadingReady || _isImporting)
+        {
+            return;
+        }
+
         await ReleaseCurrentComicAsync();
         _loadError = null;
 
@@ -116,9 +142,18 @@ public partial class Index : IAsyncDisposable
             if (StorageSettings.StorageEnabled)
             {
                 _pageInfo = "archive";
+                _importStage = "Opening archive";
+                _importCompleted = 0;
+                _importTotal = 0;
+                _isImporting = true;
                 _isLoading = true;
                 await InvokeAsync(StateHasChanged);
-                reader = await StoredComicFileLoader.ImportAsync(eventArgs.File, OpfsStorage, StorageSettings.LogLevel);
+                reader = await StoredComicFileLoader.ImportAsync(
+                    eventArgs.File,
+                    OpfsStorage,
+                    StorageSettings.LogLevel,
+                    ReportImportProgressAsync);
+                _isImporting = false;
                 _isLoading = false;
             }
             else
@@ -143,6 +178,7 @@ public partial class Index : IAsyncDisposable
         finally
         {
             _isLoading = false;
+            _isImporting = false;
             if (reader is not null)
             {
                 await reader.DisposeAsync();
@@ -150,15 +186,26 @@ public partial class Index : IAsyncDisposable
         }
     }
 
+    private async Task ReportImportProgressAsync(ComicImportProgress progress)
+    {
+        _importStage = progress.Stage;
+        _pageInfo = progress.PageName ?? "archive";
+        _importCompleted = progress.CompletedPages;
+        _importTotal = progress.TotalPages;
+        _isImporting = true;
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
     private void ConfigureReader(IComicPageSource reader)
     {
-        reader.LoadingPage = async pageName =>
+        _navigator.LoadingPage = async pageName =>
         {
             _pageInfo = pageName;
             _isLoading = true;
             await InvokeAsync(StateHasChanged);
         };
-        reader.LoadedPage = async _ =>
+        _navigator.LoadedPage = async _ =>
         {
             _isLoading = false;
             await InvokeAsync(StateHasChanged);
@@ -182,6 +229,10 @@ public partial class Index : IAsyncDisposable
     {
         await _navigator.ReplaceReaderAsync(null);
         _pageInfo = null;
+        _importStage = null;
+        _importCompleted = 0;
+        _importTotal = 0;
+        _isImporting = false;
         _isLoading = false;
         if (_objectUrls is not null)
         {
@@ -200,7 +251,7 @@ public partial class Index : IAsyncDisposable
         try
         {
             _isLoading = true;
-            _pageInfo = "stored archive";
+            _pageInfo = "stored comic";
             await InvokeAsync(StateHasChanged);
             reader = await OpfsStorage.OpenAsync(StoredComicId, StorageSettings.LogLevel);
             ConfigureReader(reader);

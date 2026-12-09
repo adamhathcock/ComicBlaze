@@ -21,7 +21,7 @@
 
     <MudPaper Elevation="1" Class="pa-4 mb-4">
         <MudSwitch T="bool" Value="_storageEnabled" ValueChanged="SetStorageEnabledAsync" Color="Color.Primary" Label="Store imported comics in OPFS" />
-        <MudText Typo="Typo.caption">When enabled, imports are extracted by a Web Worker and retained locally for later viewing.</MudText>
+        <MudText Typo="Typo.caption">When enabled, imports are extracted on managed WebAssembly threads and retained locally for later viewing.</MudText>
 
         <MudSelect T="LogLevel" Value="_logLevel" ValueChanged="SetLogLevelAsync" Label="Worker log level" Class="mt-4">
             @foreach (var level in Enum.GetValues<LogLevel>())

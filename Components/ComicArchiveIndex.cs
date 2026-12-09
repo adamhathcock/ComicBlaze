@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using SharpCompress.Archives;
+using SharpCompress.Common;
 
 namespace ComicBlaze.Components;
 
@@ -21,42 +24,49 @@ internal sealed class ComicArchiveIndex
             [".webp"] = "image/webp",
         };
 
-    private readonly Dictionary<string, IArchiveEntry> _entries = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PageSlot> _pagesByName;
 
-    private readonly List<ComicPageIndex> _pages = new();
-
-    public IReadOnlyList<ComicPageIndex> Pages => _pages;
-
-    public ComicArchiveIndex(IArchive archive)
+    private ComicArchiveIndex(ComicPageIndex[] pages, Dictionary<string, PageSlot> pagesByName)
     {
-        foreach (var entry in archive.Entries)
-        {
-            var name = entry.Key;
-            if (name is null || entry.IsDirectory || !TryGetImageContentType(name, out var contentType))
-            {
-                continue;
-            }
+        Pages = pages;
+        _pagesByName = pagesByName;
+    }
 
-            if (_entries.TryAdd(name, entry))
+    public IReadOnlyList<ComicPageIndex> Pages { get; }
+
+    public static async Task<ComicArchiveIndex> CreateAsync(IAsyncArchive archive, CancellationToken cancellationToken)
+    {
+        var slots = new List<PageSlot>();
+        var entriesByName = new Dictionary<string, IArchiveEntry>(StringComparer.Ordinal);
+        await foreach (var entry in archive.EntriesAsync.WithCancellation(cancellationToken))
+        {
+            if (TryCreatePage(entry, out var page) && entriesByName.TryAdd(page.Name, entry))
             {
-                _pages.Add(new ComicPageIndex(name, contentType));
+                slots.Add(new PageSlot(page, entry, 0));
             }
         }
 
-        _pages.Sort(static (left, right) => NaturalStringComparer.Instance.Compare(left.Name, right.Name));
-        for (var index = 0; index < _pages.Count; index++)
+        slots.Sort(static (left, right) => NaturalStringComparer.Instance.Compare(left.Page.Name, right.Page.Name));
+        var pages = new ComicPageIndex[slots.Count];
+        var pagesByName = new Dictionary<string, PageSlot>(slots.Count, StringComparer.Ordinal);
+        for (var index = 0; index < slots.Count; index++)
         {
-            _positions.Add(_pages[index].Name, index);
+            var slot = slots[index] with { Position = index };
+            slots[index] = slot;
+            pages[index] = slot.Page;
+            pagesByName.Add(slot.Page.Name, slot);
         }
+
+        return new ComicArchiveIndex(pages, pagesByName);
     }
 
     public bool TryGet(string name, out IArchiveEntry entry, out ComicPageIndex page, out int position)
     {
-        if (_entries.TryGetValue(name, out var archiveEntry) && _positions.TryGetValue(name, out position))
+        if (_pagesByName.TryGetValue(name, out var slot))
         {
-            entry = archiveEntry;
-            page = _pages[position];
+            entry = slot.Entry;
+            page = slot.Page;
+            position = slot.Position;
             return true;
         }
 
@@ -66,10 +76,20 @@ internal sealed class ComicArchiveIndex
         return false;
     }
 
-    private static bool TryGetImageContentType(string name, out string contentType)
+    public static bool TryCreatePage(IEntry entry, out ComicPageIndex page)
     {
-        return ImageContentTypes.TryGetValue(Path.GetExtension(name), out contentType!);
+        var name = entry.Key;
+        if (name is not null && !entry.IsDirectory && ImageContentTypes.TryGetValue(Path.GetExtension(name), out var contentType))
+        {
+            page = new ComicPageIndex(name, contentType);
+            return true;
+        }
+
+        page = default!;
+        return false;
     }
+
+    private sealed record PageSlot(ComicPageIndex Page, IArchiveEntry Entry, int Position);
 }
 
 internal sealed class NaturalStringComparer : IComparer<string>

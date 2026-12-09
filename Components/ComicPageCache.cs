@@ -31,7 +31,7 @@ internal sealed class ComicPageCache
 
     public void Add(string name, byte[] bytes)
     {
-        if (bytes.LongLength > _byteLimit)
+        if (_byteLimit == 0 || bytes.LongLength > _byteLimit)
         {
             return;
         }

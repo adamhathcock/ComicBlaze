@@ -38,7 +38,7 @@
                 <tr>
                     <th>Comic</th>
                     <th>Pages</th>
-                    <th>Archive size</th>
+                    <th>Source size</th>
                     <th>Stored</th>
                     <th></th>
                 </tr>
@@ -74,7 +74,6 @@
                     <tr><th>Stored file</th><th>Type</th></tr>
                 </thead>
                 <tbody>
-                    <tr><td>archive</td><td>@FormatBytes(_selectedComic.ArchiveBytes)</td></tr>
                     @foreach (var page in _selectedComic.Pages)
                     {
                         <tr><td>@(page.Name)</td><td>@(page.ContentType)</td></tr>

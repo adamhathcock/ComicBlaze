@@ -8,7 +8,14 @@ public sealed record StoredComicInfo(
     long ArchiveBytes,
     string StoredAt,
     IReadOnlyList<ComicPageIndex> Pages,
-    int ExtractedPageCount);
+    int ExtractedPageCount,
+    IReadOnlyList<int>? PageFileIndexes = null);
+
+public sealed record ComicImportProgress(
+    string Stage,
+    string? PageName,
+    int CompletedPages,
+    int TotalPages);
 
 public sealed record ComicStorageDiagnostics(
     bool IsSupported,

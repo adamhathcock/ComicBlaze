@@ -18,10 +18,6 @@ public sealed class OpfsComicReader : IComicPageSource
 
     public StoredComicInfo Manifest { get; }
 
-    public Func<string, Task>? LoadingPage { get; set; }
-
-    public Func<string, Task>? LoadedPage { get; set; }
-
     public System.Collections.Generic.IReadOnlyList<ComicPageIndex> Index => Manifest.Pages;
 
     public async ValueTask<ComicReaderPage?> GetPageByIndex(int index, CancellationToken cancellationToken = default)
@@ -45,34 +41,22 @@ public sealed class OpfsComicReader : IComicPageSource
             return null;
         }
 
-        try
-        {
-            if (LoadingPage is not null)
-            {
-                await LoadingPage(page.Name);
-            }
-
-            var bytes = await _storage.GetPageAsync(Manifest.Id, index, cancellationToken);
-            return new ComicReaderPage(index, page.Name, page.ContentType, bytes);
-        }
-        finally
-        {
-            if (LoadedPage is not null)
-            {
-                await LoadedPage(page.Name);
-            }
-        }
+        var storedPageIndex = Manifest.PageFileIndexes is { Count: > 0 } pageFileIndexes
+            ? pageFileIndexes[index]
+            : index;
+        var bytes = await _storage.GetPageAsync(Manifest.Id, storedPageIndex, cancellationToken);
+        return new ComicReaderPage(index, page.Name, page.ContentType, bytes);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         if (_disposed)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
         _disposed = true;
-        await _storage.CloseAsync(Manifest.Id);
+        return ValueTask.CompletedTask;
     }
 
     private int FindIndex(ComicPageIndex page)

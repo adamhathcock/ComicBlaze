@@ -11,6 +11,7 @@ namespace ComicBlaze.Services;
 public sealed class ComicOpfsStorage : IAsyncDisposable
 {
     private readonly IJSRuntime _javascript;
+    private readonly SemaphoreSlim _initializationLock = new(1, 1);
     private IJSObjectReference? _module;
     private bool _initialized;
 
@@ -23,34 +24,74 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
 
     public async Task InitializeAsync(LogLevel logLevel)
     {
-        if (_initialized)
+        await _initializationLock.WaitAsync();
+        try
         {
-            await SetLogLevelAsync(logLevel);
-            return;
-        }
+            if (_initialized)
+            {
+                await SetLogLevelAsync(logLevel);
+                return;
+            }
 
-        _module = await _javascript.InvokeAsync<IJSObjectReference>("import", "./js/comic-opfs-client.js");
-        var diagnostics = await _module.InvokeAsync<ComicStorageDiagnostics>("initialize", (int)logLevel);
-        if (!diagnostics.IsSupported)
+            _module = await _javascript.InvokeAsync<IJSObjectReference>("import", "./js/comic-opfs-client.js");
+            var diagnostics = await _module.InvokeAsync<ComicStorageDiagnostics>("initialize", (int)logLevel);
+            if (!diagnostics.IsSupported)
+            {
+                throw new NotSupportedException("This browser does not support the Origin Private File System.");
+            }
+
+            _initialized = true;
+        }
+        catch
         {
-            throw new NotSupportedException("This browser does not support the Origin Private File System.");
-        }
+            if (_module is not null)
+            {
+                await _module.DisposeAsync();
+                _module = null;
+            }
 
-        _initialized = true;
+            throw;
+        }
+        finally
+        {
+            _initializationLock.Release();
+        }
     }
 
-    public async Task<OpfsComicReader> ImportAsync(
+    public async Task<string> BeginImportAsync(
         string fileName,
-        byte[] archiveBytes,
+        long archiveBytes,
         LogLevel logLevel,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        ArgumentNullException.ThrowIfNull(archiveBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(archiveBytes);
 
         await InitializeAsync(logLevel);
-        var manifest = await Module.InvokeAsync<StoredComicInfo>("importComic", cancellationToken, fileName, archiveBytes);
-        return new OpfsComicReader(this, manifest);
+        return await Module.InvokeAsync<string>("beginImport", cancellationToken, fileName, archiveBytes);
+    }
+
+    public async Task WritePageAsync(
+        string comicId,
+        int pageIndex,
+        byte[] pageBytes,
+        CancellationToken cancellationToken = default)
+    {
+        await Module.InvokeVoidAsync("writePage", cancellationToken, comicId, pageIndex, pageBytes);
+    }
+
+    public async Task CompleteImportAsync(StoredComicInfo manifest, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        await Module.InvokeVoidAsync("completeImport", cancellationToken, manifest);
+    }
+
+    public async Task AbortImportAsync(string comicId)
+    {
+        if (_initialized)
+        {
+            await Module.InvokeVoidAsync("abortImport", comicId);
+        }
     }
 
     public async Task<OpfsComicReader> OpenAsync(
@@ -68,14 +109,6 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     public async Task<byte[]> GetPageAsync(string comicId, int pageIndex, CancellationToken cancellationToken = default)
     {
         return await Module.InvokeAsync<byte[]>("getPage", cancellationToken, comicId, pageIndex);
-    }
-
-    public async Task CloseAsync(string comicId)
-    {
-        if (_initialized)
-        {
-            await Module.InvokeVoidAsync("closeComic", comicId);
-        }
     }
 
     public async Task<IReadOnlyList<StoredComicInfo>> ListAsync(LogLevel logLevel, CancellationToken cancellationToken = default)
@@ -127,5 +160,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
                 _initialized = false;
             }
         }
+
+        _initializationLock.Dispose();
     }
 }

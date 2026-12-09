@@ -1,11 +1,8 @@
-import { dotnet } from "../_framework/dotnet.js";
-
 const storageDirectoryName = "comic-blaze";
 const manifestFileName = "manifest.json";
-const archiveFileName = "archive";
 const pagesDirectoryName = "pages";
 let logLevel = 3;
-let assemblyExports;
+let commandQueue = Promise.resolve();
 
 // Matches Microsoft.Extensions.Logging.LogLevel: Trace=0 through None=6.
 const noneLogLevel = 6;
@@ -17,19 +14,7 @@ function log(level, message, details) {
     }
 
     const logger = console[logNames[level]] || console.log;
-    logger.call(console, `[Comic Blaze worker] ${message}`, details || "");
-}
-
-async function getAssemblyExports() {
-    if (assemblyExports) {
-        return assemblyExports;
-    }
-
-    log(2, "Starting the .NET archive worker.");
-    const { getAssemblyExports: getExports, getConfig } = await dotnet.create();
-    const config = getConfig();
-    assemblyExports = await getExports(config.mainAssemblyName);
-    return assemblyExports;
+    logger.call(console, `[Comic Blaze storage worker] ${message}`, details || "");
 }
 
 async function getComicRoot(create = true) {
@@ -63,107 +48,63 @@ async function readFile(directory, name) {
 }
 
 async function writeManifest(comicDirectory, manifest) {
-    const bytes = new TextEncoder().encode(JSON.stringify(manifest));
-    await writeFile(comicDirectory, manifestFileName, bytes);
+    await writeFile(comicDirectory, manifestFileName, new TextEncoder().encode(JSON.stringify(manifest)));
 }
 
 async function readManifest(comicDirectory) {
-    const bytes = await readFile(comicDirectory, manifestFileName);
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(new TextDecoder().decode(await readFile(comicDirectory, manifestFileName)));
 }
 
 function pageFileName(pageIndex) {
     return `${pageIndex}.page`;
 }
 
-async function fileExists(directory, name) {
-    try {
-        await directory.getFileHandle(name);
-        return true;
-    } catch (error) {
-        if (error.name === "NotFoundError") {
-            return false;
-        }
-
-        throw error;
-    }
-}
-
-async function extractAndStorePages(comicId, comicDirectory, manifest) {
-    const pagesDirectory = await getPagesDirectory(comicDirectory, true);
-    const exports = await getAssemblyExports();
-    for (let index = 0; index < manifest.pages.length; index++) {
-        const pageBytes = new Uint8Array(exports.ComicBlaze.Workers.ComicWorkerExports.GetPage(comicId, index));
-        await writeFile(pagesDirectory, pageFileName(index), pageBytes);
-        manifest.extractedPageCount = index + 1;
-
-        if ((index + 1) % 8 === 0 || index + 1 === manifest.pages.length) {
-            await writeManifest(comicDirectory, manifest);
-        }
-    }
-}
-
-async function importComic(fileName, archiveBytes) {
+async function beginImport(fileName, archiveBytes) {
     const comicId = crypto.randomUUID();
     const comicDirectory = await getComicDirectory(comicId, true);
-    const archive = new Uint8Array(archiveBytes);
-    try {
-        log(2, `Storing ${fileName} in OPFS.`);
-        await writeFile(comicDirectory, archiveFileName, archive);
+    await getPagesDirectory(comicDirectory, true);
+    log(2, `Preparing OPFS storage for ${fileName}.`);
+    return comicId;
+}
 
-        const exports = await getAssemblyExports();
-        const pages = JSON.parse(exports.ComicBlaze.Workers.ComicWorkerExports.OpenArchive(comicId, archive));
-        const manifest = {
-            id: comicId,
-            name: fileName,
-            archiveBytes: archive.byteLength,
-            storedAt: new Date().toISOString(),
-            pages,
-            extractedPageCount: 0,
-        };
-        await writeManifest(comicDirectory, manifest);
-        await extractAndStorePages(comicId, comicDirectory, manifest);
-        log(2, `Stored ${manifest.extractedPageCount} extracted pages for ${fileName}.`);
-        return manifest;
+async function writePage(comicId, pageIndex, pageBytes) {
+    const comicDirectory = await getComicDirectory(comicId);
+    await writeFile(await getPagesDirectory(comicDirectory), pageFileName(pageIndex), pageBytes);
+}
+
+async function completeImport(manifest) {
+    if (manifest.extractedPageCount !== manifest.pages.length) {
+        throw new Error("Cannot commit an incomplete comic import.");
+    }
+
+    const comicDirectory = await getComicDirectory(manifest.id);
+    await writeManifest(comicDirectory, manifest);
+    log(2, `Stored ${manifest.extractedPageCount} extracted pages for ${manifest.name}.`);
+}
+
+async function abortImport(comicId) {
+    try {
+        await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
+        log(2, `Removed incomplete import ${comicId}.`);
     } catch (error) {
-        await closeComic(comicId);
-        await (await getComicRoot()).removeEntry(comicId, { recursive: true });
-        throw error;
+        if (error.name !== "NotFoundError") {
+            throw error;
+        }
     }
 }
 
 async function openComic(comicId) {
-    const comicDirectory = await getComicDirectory(comicId);
-    const manifest = await readManifest(comicDirectory);
-    const archive = await readFile(comicDirectory, archiveFileName);
-    const exports = await getAssemblyExports();
-    exports.ComicBlaze.Workers.ComicWorkerExports.OpenArchive(comicId, archive);
-    log(1, `Opened ${manifest.name} from OPFS.`);
+    const manifest = await readManifest(await getComicDirectory(comicId));
+    if (manifest.extractedPageCount !== manifest.pages.length) {
+        throw new Error("This comic import is incomplete.");
+    }
+
     return manifest;
 }
 
 async function getPage(comicId, pageIndex) {
     const comicDirectory = await getComicDirectory(comicId);
-    const pagesDirectory = await getPagesDirectory(comicDirectory);
-    const pageName = pageFileName(pageIndex);
-    if (await fileExists(pagesDirectory, pageName)) {
-        return await readFile(pagesDirectory, pageName);
-    }
-
-    const exports = await getAssemblyExports();
-    const pageBytes = new Uint8Array(exports.ComicBlaze.Workers.ComicWorkerExports.GetPage(comicId, pageIndex));
-    await writeFile(pagesDirectory, pageName, pageBytes);
-
-    const manifest = await readManifest(comicDirectory);
-    manifest.extractedPageCount = Math.max(manifest.extractedPageCount || 0, pageIndex + 1);
-    await writeManifest(comicDirectory, manifest);
-    return pageBytes;
-}
-
-async function closeComic(comicId) {
-    if (assemblyExports) {
-        assemblyExports.ComicBlaze.Workers.ComicWorkerExports.CloseArchive(comicId);
-    }
+    return await readFile(await getPagesDirectory(comicDirectory), pageFileName(pageIndex));
 }
 
 async function listComics() {
@@ -179,16 +120,18 @@ async function listComics() {
     }
 
     const comics = [];
-    for await (const [comicId, handle] of root.entries()) {
+    for await (const [, handle] of root.entries()) {
         if (handle.kind !== "directory") {
             continue;
         }
 
         try {
             const manifest = await readManifest(handle);
-            comics.push(manifest);
+            if (manifest.extractedPageCount === manifest.pages.length) {
+                comics.push(manifest);
+            }
         } catch (error) {
-            log(3, `Ignoring unreadable stored comic ${comicId}.`, error);
+            log(3, "Ignoring incomplete stored comic.", error);
         }
     }
 
@@ -196,9 +139,7 @@ async function listComics() {
 }
 
 async function deleteComic(comicId) {
-    await closeComic(comicId);
-    const root = await getComicRoot(false);
-    await root.removeEntry(comicId, { recursive: true });
+    await (await getComicRoot(false)).removeEntry(comicId, { recursive: true });
     log(2, `Deleted stored comic ${comicId}.`);
 }
 
@@ -216,17 +157,22 @@ async function dispatch(command, args) {
     switch (command) {
         case "initialize":
             logLevel = args[0];
-            await getAssemblyExports();
             return await getDiagnostics();
-        case "importComic":
-            return await importComic(args[0], args[1]);
+        case "beginImport":
+            return await beginImport(args[0], args[1]);
+        case "writePage":
+            await writePage(args[0], args[1], args[2]);
+            return null;
+        case "completeImport":
+            await completeImport(args[0]);
+            return null;
+        case "abortImport":
+            await abortImport(args[0]);
+            return null;
         case "openComic":
             return await openComic(args[0]);
         case "getPage":
             return await getPage(args[0], args[1]);
-        case "closeComic":
-            await closeComic(args[0]);
-            return null;
         case "listComics":
             return await listComics();
         case "deleteComic":
@@ -242,18 +188,19 @@ async function dispatch(command, args) {
     }
 }
 
-self.addEventListener("message", async event => {
+self.addEventListener("message", event => {
     const { id, command, args } = event.data;
-    try {
-        const result = await dispatch(command, args);
-        if (result instanceof Uint8Array) {
-            const copy = new Uint8Array(result);
-            self.postMessage({ id, result: copy }, [copy.buffer]);
-        } else {
-            self.postMessage({ id, result });
-        }
-    } catch (error) {
-        log(4, `Worker command ${command} failed.`, error);
-        self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
-    }
+    commandQueue = commandQueue
+        .then(() => dispatch(command, args))
+        .then(result => {
+            if (result instanceof Uint8Array) {
+                self.postMessage({ id, result }, [result.buffer]);
+            } else {
+                self.postMessage({ id, result });
+            }
+        })
+        .catch(error => {
+            log(4, `Worker command ${command} failed.`, error);
+            self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+        });
 });

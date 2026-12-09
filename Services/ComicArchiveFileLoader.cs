@@ -21,7 +21,7 @@ internal static class ComicArchiveFileLoader
             await uploadedArchive.CopyToAsync(archiveStream, cancellationToken);
             archiveStream.Position = 0;
 
-            reader = new ComicReader(archiveStream);
+            reader = await ComicReader.OpenAsync(archiveStream, file.Name, cancellationToken: cancellationToken);
             archiveStream = null; // ComicReader now owns the stream.
             if (reader.Index.Count == 0)
             {
@@ -34,7 +34,11 @@ internal static class ComicArchiveFileLoader
         }
         finally
         {
-            reader?.Dispose();
+            if (reader is not null)
+            {
+                await reader.DisposeAsync();
+            }
+
             archiveStream?.Dispose();
         }
     }

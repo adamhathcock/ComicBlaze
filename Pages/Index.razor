@@ -35,7 +35,19 @@
 {
     <MudOverlay Visible="true" DarkBackground="true">
         <MudPaper Elevation="8" Class="pa-6">
-            <MudText Typo="Typo.h6">Extracting @_pageInfo ...</MudText>
+            @if (_isImporting)
+            {
+                <MudText Typo="Typo.h6">@_importStage @_pageInfo ...</MudText>
+                <MudProgressLinear Class="mt-4" Indeterminate="@(_importTotal == 0)" Value="@ImportProgressPercent" />
+                @if (_importTotal > 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mt-2">@_importCompleted / @_importTotal pages</MudText>
+                }
+            }
+            else
+            {
+                <MudText Typo="Typo.h6">Loading @_pageInfo ...</MudText>
+            }
         </MudPaper>
     </MudOverlay>
 }
@@ -64,7 +76,7 @@
                 <MudText Typo="Typo.h5">Open a file</MudText>
                 <MudButton Variant="Variant.Text" OnClick="CloseOpen">Close</MudButton>
             </div>
-            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" />
+            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_threadingReady || _isImporting)" />
         </MudPaper>
     </MudOverlay>
 }
