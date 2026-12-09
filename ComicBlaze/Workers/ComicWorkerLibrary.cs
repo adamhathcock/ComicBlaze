@@ -22,23 +22,25 @@ internal static partial class ComicWorkerLibrary
 
     public static async Task<string> BeginImportAsync(string fileName, byte[] archiveBytes)
     {
-        var id = Guid.NewGuid().ToString();
-        var importer = await ComicArchiveImporter.OpenAsync(
-            new MemoryStream(archiveBytes, writable: false),
-            fileName
-        );
-        Imports.Add(id, new PendingImport(fileName, archiveBytes.LongLength, importer));
+        var directoryName = await CreateComicDirectoryAsync(fileName);
         try
         {
-            await EnsureDirectory(PagesDirectory(id));
+            await EnsureDirectory(PagesDirectory(directoryName));
             Log((int)LogLevel.Information, $"Preparing OPFS storage for {fileName}.");
+            var importer = await ComicArchiveImporter.OpenAsync(
+                new MemoryStream(archiveBytes, writable: false),
+                fileName
+            );
+            // A reused directory name must not make an old link or import identify a new comic.
+            var id = $"{directoryName}/{Guid.NewGuid():N}";
+            Imports.Add(id, new PendingImport(fileName, archiveBytes.LongLength, importer));
             return id;
         }
         catch
         {
             try
             {
-                await AbortImportAsync(id);
+                await RemoveDirectory(RootPath, directoryName, ignoreMissing: true);
             }
             catch (Exception error)
             {
@@ -59,14 +61,17 @@ internal static partial class ComicWorkerLibrary
             return null;
         }
 
-        await WriteBytes(PagesDirectory(id), PageFileName(page.StoredPageIndex), page.Bytes);
+        await WriteBytes(
+            PagesDirectory(GetDirectoryName(id)),
+            PageFileName(page.StoredPageIndex),
+            page.Bytes
+        );
         return new ComicImportPage(page.Page.Name, page.TotalPages);
     }
 
     public static async Task<StoredComicInfo> CompleteImportAsync(string id)
     {
         var import = Imports[id];
-        Imports.Remove(id);
         ComicArchiveImportResult result;
         await using (var importer = import.Importer)
         {
@@ -91,7 +96,8 @@ internal static partial class ComicWorkerLibrary
             manifest,
             ComicWorkerJsonContext.Default.StoredComicInfo
         );
-        await WriteText(ComicDirectory(id), ManifestFileName, json);
+        await WriteText(ComicDirectory(GetDirectoryName(id)), ManifestFileName, json);
+        Imports.Remove(id);
         Log(
             (int)LogLevel.Information,
             $"Stored {manifest.ExtractedPageCount} extracted pages for {manifest.Name}."
@@ -101,41 +107,48 @@ internal static partial class ComicWorkerLibrary
 
     public static async Task AbortImportAsync(string id)
     {
+        if (!Imports.Remove(id, out var import))
+        {
+            return;
+        }
+
         try
         {
-            if (Imports.Remove(id, out var import))
-            {
-                await import.Importer.DisposeAsync();
-            }
+            await import.Importer.DisposeAsync();
         }
         finally
         {
-            await RemoveDirectory(RootPath, id, ignoreMissing: true);
+            await RemoveDirectory(RootPath, GetDirectoryName(id), ignoreMissing: true);
         }
     }
 
     public static async Task<StoredComicInfo> OpenComicAsync(string id)
     {
-        return await ReadManifestAsync(id)
-            ?? throw new InvalidDataException("This comic import is missing or incomplete.");
+        var manifest = await ReadManifestAsync(GetDirectoryName(id));
+        return manifest?.Id == id
+            ? manifest
+            : throw new InvalidDataException("This comic import is missing or incomplete.");
     }
 
-    public static Task GetPageAsync(string id, int index)
+    public static async Task GetPageAsync(string id, int index)
     {
-        return ReadPage(PagesDirectory(id), PageFileName(index));
+        await OpenComicAsync(id);
+        await ReadPage(PagesDirectory(GetDirectoryName(id)), PageFileName(index));
     }
 
     public static async Task<StoredComicInfo[]> ListComicsAsync()
     {
         var json = await ListDirectories(RootPath);
-        var ids = JsonSerializer.Deserialize(json, ComicWorkerJsonContext.Default.StringArray)
-            ?? [];
-        var comics = new List<StoredComicInfo>(ids.Length);
-        foreach (var id in ids)
+        var directoryNames = JsonSerializer.Deserialize(
+            json,
+            ComicWorkerJsonContext.Default.StringArray
+        ) ?? [];
+        var comics = new List<StoredComicInfo>(directoryNames.Length);
+        foreach (var directoryName in directoryNames)
         {
             try
             {
-                if (await ReadManifestAsync(id) is { } manifest)
+                if (await ReadManifestAsync(directoryName) is { } manifest)
                 {
                     comics.Add(manifest);
                 }
@@ -144,7 +157,7 @@ internal static partial class ComicWorkerLibrary
             {
                 Log(
                     (int)LogLevel.Warning,
-                    $"Ignoring unreadable stored comic {id}: {error.Message}"
+                    $"Ignoring unreadable stored comic {directoryName}: {error.Message}"
                 );
             }
         }
@@ -156,13 +169,33 @@ internal static partial class ComicWorkerLibrary
 
     public static async Task DeleteComicAsync(string id)
     {
-        await RemoveDirectory(RootPath, id, ignoreMissing: false);
+        await OpenComicAsync(id);
+        await RemoveDirectory(RootPath, GetDirectoryName(id), ignoreMissing: false);
         Log((int)LogLevel.Information, $"Deleted stored comic {id}.");
     }
 
-    private static async Task<StoredComicInfo?> ReadManifestAsync(string id)
+    private static async Task<string> CreateComicDirectoryAsync(string fileName)
     {
-        var json = await ReadText(ComicDirectory(id), ManifestFileName);
+        var name = fileName.Replace('/', '_').Replace('\\', '_').Replace('\0', '_');
+        if (name is "." or "..")
+        {
+            name = "_" + name;
+        }
+
+        var extension = Path.GetExtension(name);
+        var stem = name[..(name.Length - extension.Length)];
+        var directoryName = name;
+        for (var suffix = 2; !await TryCreateDirectory(RootPath, directoryName); suffix++)
+        {
+            directoryName = $"{stem} ({suffix.ToString(CultureInfo.InvariantCulture)}){extension}";
+        }
+
+        return directoryName;
+    }
+
+    private static async Task<StoredComicInfo?> ReadManifestAsync(string directoryName)
+    {
+        var json = await ReadText(ComicDirectory(directoryName), ManifestFileName);
         if (json is null)
         {
             return null;
@@ -172,20 +205,37 @@ internal static partial class ComicWorkerLibrary
             json,
             ComicWorkerJsonContext.Default.StoredComicInfo
         );
-        return manifest?.Pages is { } pages && manifest.ExtractedPageCount == pages.Count
+        return
+            manifest?.Pages is { } pages
+            && manifest.ExtractedPageCount == pages.Count
+            && manifest.Id?.StartsWith(directoryName + "/", StringComparison.Ordinal) == true
             ? manifest
             : null;
     }
 
-    private static string[] ComicDirectory(string id) => [StorageRoot, id];
+    private static string GetDirectoryName(string id)
+    {
+        var separator = id.IndexOf('/');
+        return separator > 0
+            ? id[..separator]
+            : throw new InvalidDataException(
+                "This comic link does not use the current storage format."
+            );
+    }
 
-    private static string[] PagesDirectory(string id) => [StorageRoot, id, "pages"];
+    private static string[] ComicDirectory(string directoryName) => [StorageRoot, directoryName];
+
+    private static string[] PagesDirectory(string directoryName) =>
+        [StorageRoot, directoryName, "pages"];
 
     private static string PageFileName(int index) =>
         index.ToString(CultureInfo.InvariantCulture) + ".page";
 
     [JSImport("ensureDirectory", "comic-worker")]
     private static partial Task EnsureDirectory(string[] path);
+
+    [JSImport("tryCreateDirectory", "comic-worker")]
+    private static partial Task<bool> TryCreateDirectory(string[] parentPath, string name);
 
     [JSImport("readText", "comic-worker")]
     private static partial Task<string?> ReadText(string[] path, string fileName);

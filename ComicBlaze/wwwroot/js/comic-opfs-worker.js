@@ -4,6 +4,10 @@ let workerExports;
 // Requests are serialized so a page buffer can be transferred without a JSON round trip.
 let pageBytes;
 
+// Separate workers in different tabs can reuse a directory name after deletion.
+const libraryLock = "comic-blaze:library";
+const lockedLibraryCommands = new Set(["AbortImport", "DeleteComic", "GetPage"]);
+
 async function loadWorkerExports() {
     const { dotnet } = await import("../_framework/dotnet.js");
     const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
@@ -11,6 +15,7 @@ async function loadWorkerExports() {
         async ensureDirectory(path) {
             await getDirectory(path, true);
         },
+        tryCreateDirectory,
         readText,
         writeText: writeFile,
         readPage,
@@ -45,6 +50,26 @@ async function getDirectory(path, create = false) {
         directory = await directory.getDirectoryHandle(name, { create });
     }
     return directory;
+}
+
+async function tryCreateDirectory(parentPath, name) {
+    return navigator.locks.request(libraryLock, async () => {
+        const parent = await getDirectory(parentPath, true);
+        try {
+            await parent.getDirectoryHandle(name);
+            return false;
+        } catch (error) {
+            if (error.name === "TypeMismatchError") {
+                return false;
+            }
+            if (error.name !== "NotFoundError") {
+                throw error;
+            }
+        }
+
+        await parent.getDirectoryHandle(name, { create: true });
+        return true;
+    });
 }
 
 async function readFile(path, name) {
@@ -142,7 +167,10 @@ async function dispatch(command, args) {
     }
 
     try {
-        const result = await exports[command](...args);
+        const runCommand = () => exports[command](...args);
+        const result = lockedLibraryCommands.has(command)
+            ? await navigator.locks.request(libraryLock, runCommand)
+            : await runCommand();
         return pageBytes ?? (typeof result === "string" ? JSON.parse(result) : null);
     } finally {
         pageBytes = undefined;
