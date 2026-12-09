@@ -19,13 +19,15 @@ public partial class Index : IAsyncDisposable
     private string? _loadError;
     private string? _openError;
     private BrowserObjectUrlManager? _objectUrls;
+    private ElementReference _openFileDialog;
+    private IJSObjectReference? _dialogModule;
     private bool _isLoading;
+    private bool _isOpeningFile;
     private bool _isImporting;
     private int _importCompleted;
     private int _importTotal;
     private string? _importStage;
     private bool _showAbout;
-    private bool _showOpen;
     private bool _showPages;
     private bool _isReady;
     private string? _openedStoredComicId;
@@ -127,11 +129,12 @@ public partial class Index : IAsyncDisposable
 
     private async Task ReadFile(InputFileChangeEventArgs eventArgs)
     {
-        if (!_isReady || _isImporting)
+        if (!_isReady || _isOpeningFile)
         {
             return;
         }
 
+        _isOpeningFile = true;
         _loadError = null;
         _openError = null;
 
@@ -168,7 +171,10 @@ public partial class Index : IAsyncDisposable
             _openedStoredComicId = null;
 
             await Home();
-            _showOpen = false;
+            if (_dialogModule is not null)
+            {
+                await _dialogModule.InvokeBrowserVoidAsync("close", _openFileDialog);
+            }
         }
         catch (Exception ex)
         {
@@ -177,6 +183,7 @@ public partial class Index : IAsyncDisposable
         }
         finally
         {
+            _isOpeningFile = false;
             _isLoading = false;
             _isImporting = false;
             if (reader is not null)
@@ -286,10 +293,19 @@ public partial class Index : IAsyncDisposable
         _showPages = true;
     }
 
-    private void Open()
+    private async Task Open()
     {
         _openError = null;
-        _showOpen = true;
+        try
+        {
+            _dialogModule ??= await JS.ImportModuleAsync("./js/open-file-dialog.js");
+            await _dialogModule.InvokeBrowserVoidAsync("show", _openFileDialog);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogError(ex, "Unable to open the file picker.");
+            _loadError = "Unable to open the file picker.";
+        }
     }
 
     private void About()
@@ -308,11 +324,6 @@ public partial class Index : IAsyncDisposable
         _showAbout = false;
     }
 
-    private void CloseOpen()
-    {
-        _showOpen = false;
-    }
-
     private void ClosePages()
     {
         _showPages = false;
@@ -325,6 +336,11 @@ public partial class Index : IAsyncDisposable
         if (_objectUrls is not null)
         {
             await _objectUrls.DisposeAsync();
+        }
+
+        if (_dialogModule is not null)
+        {
+            await _dialogModule.DisposeAsync();
         }
     }
 }

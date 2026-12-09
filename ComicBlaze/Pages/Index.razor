@@ -37,23 +37,11 @@
     </MudContainer>
 </div>
 
-@if (_isLoading)
+@if (_isLoading && !_isOpeningFile)
 {
     <MudOverlay Visible="true" DarkBackground="true">
         <MudPaper Elevation="8" Class="pa-6">
-            @if (_isImporting)
-            {
-                <MudText Typo="Typo.h6">@_importStage @_pageInfo ...</MudText>
-                <MudProgressLinear Class="mt-4" Indeterminate="@(_importTotal == 0)" Value="@ImportProgressPercent" />
-                @if (_importTotal > 0)
-                {
-                    <MudText Typo="Typo.body2" Class="mt-2">@_importCompleted / @_importTotal pages</MudText>
-                }
-            }
-            else
-            {
-                <MudText Typo="Typo.h6">Loading @_pageInfo ...</MudText>
-            }
+            <MudText Typo="Typo.h6">Loading @_pageInfo ...</MudText>
         </MudPaper>
     </MudOverlay>
 }
@@ -74,22 +62,39 @@
     </MudOverlay>
 }
 
-@if (_showOpen)
-{
-    <MudOverlay Visible="true" DarkBackground="true">
-        <MudPaper Elevation="8" Class="pa-6" Style="width: min(560px, calc(100vw - 2rem));">
-            <div class="d-flex align-center justify-space-between mb-4">
-                <MudText Typo="Typo.h5">Open a file</MudText>
-                <MudButton Variant="Variant.Text" OnClick="CloseOpen">Close</MudButton>
+<dialog @ref="_openFileDialog" class="open-file-dialog pa-6 mud-elevation-8" aria-labelledby="open-file-title"
+        @oncancel:preventDefault="_isOpeningFile">
+    <form method="dialog">
+        <div class="d-flex align-center justify-space-between mb-4">
+            <MudText Typo="Typo.h5" id="open-file-title">Open a file</MudText>
+            <MudButton Variant="Variant.Text" ButtonType="ButtonType.Submit" Disabled="_isOpeningFile">Close</MudButton>
+        </div>
+        @if (_openError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_openError</MudAlert>
+        }
+        <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_isReady || _isOpeningFile)"
+                   aria-label="Comic archive" autofocus="autofocus" />
+        @if (_isOpeningFile)
+        {
+            <div class="mt-4" role="status">
+                @if (_isImporting)
+                {
+                    <MudText Typo="Typo.body1">@_importStage @_pageInfo ...</MudText>
+                    <MudProgressLinear Class="mt-4" Indeterminate="@(_importTotal == 0)" Value="@ImportProgressPercent" />
+                    @if (_importTotal > 0)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-2">@_importCompleted / @_importTotal pages</MudText>
+                    }
+                }
+                else
+                {
+                    <MudText Typo="Typo.body1">@(_isLoading ? $"Loading {_pageInfo} ..." : "Opening archive ...")</MudText>
+                }
             </div>
-            @if (_openError is not null)
-            {
-                <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_openError</MudAlert>
-            }
-            <InputFile OnChange="ReadFile" accept="@ArchiveFileTypes" disabled="@(!_isReady || _isImporting)" />
-        </MudPaper>
-    </MudOverlay>
-}
+        }
+    </form>
+</dialog>
 
 @if (_showAbout)
 {
