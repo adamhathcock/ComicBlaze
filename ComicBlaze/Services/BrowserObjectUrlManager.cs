@@ -7,7 +7,7 @@ namespace ComicBlaze.Services;
 internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 {
     private readonly IJSRuntime _javascript;
-    private IJSObjectReference? _module;
+    private IJSInProcessObjectReference? _module;
     private string? _currentUrl;
 
     public BrowserObjectUrlManager(IJSRuntime javascript)
@@ -19,7 +19,17 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 
     public async Task InitializeAsync()
     {
-        _module ??= await _javascript.ImportModuleAsync("./js/object-url.js");
+        try
+        {
+            _module ??= await _javascript.InvokeAsync<IJSInProcessObjectReference>(
+                "import",
+                "./js/object-url.js"
+            );
+        }
+        catch (JSException exception)
+        {
+            throw new JSException("Unable to load the browser image module.", exception);
+        }
     }
 
     public async Task<bool> ReplaceAsync(
@@ -46,7 +56,14 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
         _currentUrl = newUrl;
         if (previousUrl is not null)
         {
-            await module.InvokeBrowserVoidAsync("revokeObjectUrl", previousUrl);
+            try
+            {
+                module.InvokeVoid("revokeObjectUrl", previousUrl);
+            }
+            catch (JSException exception)
+            {
+                throw new JSException("Unable to release the previous page image.", exception);
+            }
         }
 
         return true;

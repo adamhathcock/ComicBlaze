@@ -20,6 +20,8 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
 
     public Func<string, Task>? LoadedPage { get; set; }
 
+    public Func<IComicPageSource, ComicReaderPage, Task>? PageDisplayed { get; set; }
+
     public Task LoadAsync(int pageIndex, Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
     {
         IComicPageSource? reader;
@@ -126,21 +128,35 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
                 return;
             }
 
-            if (
-                await displayPage(page, () => IsCurrentRequest(reader, requestId))
-                && IsCurrentRequest(reader, requestId)
-            )
+            if (!await displayPage(page, () => IsCurrentRequest(reader, requestId)))
             {
+                return;
+            }
+
+            Task? displayed;
+            lock (_stateLock)
+            {
+                if (!ReferenceEquals(reader, _reader) || requestId != _pageRequestId)
+                {
+                    return;
+                }
+
                 CurrentPage = page;
+                displayed = PageDisplayed?.Invoke(reader, page);
+            }
+
+            if (displayed is not null)
+            {
+                await displayed;
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             // A newer page request superseded this one.
         }
-        catch (ObjectDisposedException) when (!IsCurrentRequest(reader, requestId))
+        catch (Exception) when (!IsCurrentRequest(reader, requestId))
         {
-            // The active archive was replaced while this request was pending.
+            // A failure from a superseded request must not replace the current page's status.
         }
         finally
         {
