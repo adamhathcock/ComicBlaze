@@ -7,7 +7,6 @@ namespace ComicBlaze.Services;
 
 public sealed class ComicStorageSettings
 {
-    private const string StorageEnabledKey = "comic-blaze.storage-enabled";
     private const string LogLevelKey = "comic-blaze.log-level";
     private readonly IJSRuntime _javascript;
     private readonly ILogger<ComicStorageSettings> _logger;
@@ -19,11 +18,7 @@ public sealed class ComicStorageSettings
         _logger = logger;
     }
 
-    public bool StorageEnabled { get; private set; }
-
     public LogLevel LogLevel { get; private set; } = LogLevel.Warning;
-
-    public event Action? Changed;
 
     public async Task InitializeAsync()
     {
@@ -34,15 +29,10 @@ public sealed class ComicStorageSettings
 
         try
         {
-            var storageEnabled = await _javascript.InvokeAsync<string?>(
-                "localStorage.getItem",
-                StorageEnabledKey
-            );
             var logLevel = await _javascript.InvokeAsync<string?>(
                 "localStorage.getItem",
                 LogLevelKey
             );
-            StorageEnabled = bool.TryParse(storageEnabled, out var enabled) && enabled;
             if (Enum.TryParse<LogLevel>(logLevel, ignoreCase: true, out var parsedLogLevel))
             {
                 LogLevel = parsedLogLevel;
@@ -56,18 +46,10 @@ public sealed class ComicStorageSettings
         _initialized = true;
     }
 
-    public async Task SetStorageEnabledAsync(bool enabled)
-    {
-        await SaveAsync(StorageEnabledKey, enabled.ToString().ToLowerInvariant());
-        StorageEnabled = enabled;
-        Changed?.Invoke();
-    }
-
     public async Task SetLogLevelAsync(LogLevel logLevel)
     {
         await SaveAsync(LogLevelKey, logLevel.ToString());
         LogLevel = logLevel;
-        Changed?.Invoke();
     }
 
     private async ValueTask SaveAsync(string key, string value)

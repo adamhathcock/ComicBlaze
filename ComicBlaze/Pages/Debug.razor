@@ -3,27 +3,20 @@
 @inject ComicOpfsStorage OpfsStorage
 @inject ILogger<Debug> Logger
 
-<MudAppBar Elevation="1" Fixed="false" Class="comic-app-bar">
-    <MudText Typo="Typo.h6">Comic Blaze</MudText>
-    <MudSpacer />
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
-    <MudButton Color="Color.Inherit" Variant="Variant.Text" Href="/browse">Library</MudButton>
-</MudAppBar>
+<PageTitle>Debug · ComicBlaze</PageTitle>
+<AppHeader />
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="pa-4">
-    <MudText Typo="Typo.h4" GutterBottom="true">Debug settings</MudText>
-    <MudText Typo="Typo.body1" Class="mb-4">Configure persistent comic storage and diagnostic logging.</MudText>
+<MudContainer MaxWidth="MaxWidth.Medium" Class="library-content" role="main">
+    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Debug settings</MudText>
+    <MudText Typo="Typo.body1" Class="mud-text-secondary mb-4">Manage browser storage and worker logging.</MudText>
 
     @if (_error is not null)
     {
         <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
     }
 
-    <MudPaper Elevation="1" Class="pa-4 mb-4">
-        <MudSwitch T="bool" Value="_storageEnabled" ValueChanged="SetStorageEnabledAsync" Color="Color.Primary" Label="Store imported comics in OPFS" />
-        <MudText Typo="Typo.caption">When enabled, imports are extracted in a Web Worker and retained locally for later viewing.</MudText>
-
-        <MudSelect T="LogLevel" Value="_logLevel" ValueChanged="SetLogLevelAsync" Label="Worker log level" Class="mt-4">
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4">
+        <MudSelect T="LogLevel" Value="_logLevel" ValueChanged="SetLogLevelAsync" Label="Worker log level">
             @foreach (var level in Enum.GetValues<LogLevel>())
             {
                 <MudSelectItem T="LogLevel" Value="@level">@level</MudSelectItem>
@@ -33,7 +26,7 @@
 
     @if (_diagnostics is not null)
     {
-        <MudPaper Elevation="1" Class="pa-4">
+        <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4">
             <MudText Typo="Typo.h6" GutterBottom="true">Storage</MudText>
             <MudSimpleTable Dense="true">
                 <tbody>
@@ -43,13 +36,27 @@
                     <tr><td>Estimated quota</td><td>@FormatBytes(_diagnostics.QuotaBytes)</td></tr>
                 </tbody>
             </MudSimpleTable>
-            <MudButton Variant="Variant.Outlined" OnClick="RefreshAsync" Class="mt-4">Refresh storage details</MudButton>
+            <div class="library-actions mt-4">
+                <MudButton Variant="Variant.Outlined" OnClick="RefreshAsync" Class="comic-action">Refresh storage details</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="RequestPersistenceAsync" Class="comic-action"
+                           Disabled="@(_diagnostics.IsPersistent || _requestingPersistence)">Request persistent storage</MudButton>
+            </div>
+            @if (_persistenceDenied)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2" role="status">The browser did not grant persistent storage.</MudText>
+            }
         </MudPaper>
     }
+
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4">
+        <MudText Typo="Typo.h6" GutterBottom="true">About</MudText>
+        <About />
+    </MudPaper>
 </MudContainer>
 
 @code {
-    private bool _storageEnabled;
+    private bool _requestingPersistence;
+    private bool _persistenceDenied;
     private LogLevel _logLevel;
     private ComicStorageDiagnostics? _diagnostics;
     private string? _error;
@@ -59,31 +66,29 @@
         if (firstRender)
         {
             await StorageSettings.InitializeAsync();
-            _storageEnabled = StorageSettings.StorageEnabled;
             _logLevel = StorageSettings.LogLevel;
             await RefreshAsync();
             StateHasChanged();
         }
     }
 
-    private async Task SetStorageEnabledAsync(bool enabled)
+    private async Task RequestPersistenceAsync()
     {
         _error = null;
+        _requestingPersistence = true;
         try
         {
-            if (enabled)
-            {
-                await OpfsStorage.RequestPersistentStorageAsync(_logLevel);
-            }
-
-            await StorageSettings.SetStorageEnabledAsync(enabled);
-            _storageEnabled = enabled;
+            _persistenceDenied = !await OpfsStorage.RequestPersistentStorageAsync(_logLevel);
             await RefreshAsync();
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Unable to configure persistent comic storage.");
+            Logger.LogError(ex, "Unable to request persistent comic storage.");
             _error = ex.Message;
+        }
+        finally
+        {
+            _requestingPersistence = false;
         }
     }
 

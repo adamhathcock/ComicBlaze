@@ -1,6 +1,120 @@
 .mud-appbar.comic-app-bar {
     position: sticky;
     top: 0;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.comic-brand,
+.comic-app-nav,
+.library-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.comic-brand {
+    min-height: 44px;
+    font-weight: 700;
+    color: inherit;
+}
+
+.comic-brand .mud-icon-root {
+    color: var(--mud-palette-primary);
+}
+
+.comic-action {
+    min-height: 44px;
+}
+
+.comic-app-nav .comic-action {
+    display: inline-flex;
+    align-items: center;
+    padding-inline: 8px;
+    border-radius: var(--mud-default-borderradius);
+    color: inherit;
+}
+
+.comic-app-nav .comic-action:hover,
+.comic-app-nav .comic-action.active {
+    background-color: var(--mud-palette-action-default-hover);
+}
+
+.comic-app-nav .comic-action.active {
+    font-weight: 600;
+}
+
+.library-content {
+    padding-block: clamp(20px, 4vw, 48px);
+}
+
+.library-heading,
+.library-comic {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+}
+
+.library-heading {
+    margin-bottom: 24px;
+}
+
+.library-add {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 16px;
+    border-radius: var(--mud-default-borderradius);
+    background-color: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+    box-shadow: var(--mud-elevation-2);
+    font-weight: 600;
+}
+
+.library-add:hover:not(:has(:disabled)) {
+    background-color: var(--mud-palette-primary-darken);
+}
+
+.library-add:has(:focus-visible) {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.library-add:has(:disabled) {
+    background-color: var(--mud-palette-action-disabled-background);
+    color: var(--mud-palette-action-disabled);
+    box-shadow: none;
+}
+
+.library-add input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.library-add input:disabled {
+    cursor: default;
+}
+
+.library-actions {
+    flex-wrap: wrap;
+}
+
+.library-list {
+    display: grid;
+    gap: 12px;
+    list-style: none;
+    padding: 0;
+}
+
+.library-detail {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--mud-palette-divider);
 }
 
 .comic-reader {
@@ -8,6 +122,7 @@
     display: flex;
     flex-direction: column;
     height: 100dvh;
+    background: #151515;
 }
 
 .reader-controls,
@@ -20,18 +135,12 @@
 
 .reader-controls {
     z-index: 1;
-    padding: 4px 8px;
+    order: 1;
+    justify-content: center;
+    padding: 4px 8px max(4px, env(safe-area-inset-bottom));
     background: var(--mud-palette-surface);
     color: var(--mud-palette-text-primary);
     box-shadow: var(--mud-elevation-2);
-}
-
-.reader-controls h6 {
-    margin-inline-end: auto;
-}
-
-.comic-reader:not(.viewer-mode) .reader-actions {
-    margin-inline-start: auto;
 }
 
 .reader-action {
@@ -49,7 +158,9 @@
     background-color: var(--mud-palette-action-default-hover);
 }
 
-.reader-action:focus-visible {
+.reader-action:focus-visible,
+.comic-brand:focus-visible,
+.comic-app-nav .comic-action:focus-visible {
     outline: 2px solid var(--mud-palette-primary);
     outline-offset: -2px;
 }
@@ -79,9 +190,10 @@
 
 .reader-menu-actions {
     position: absolute;
+    bottom: 100%;
     inset-inline-end: 0;
     min-width: max-content;
-    max-height: calc(100dvh - 7rem);
+    max-height: calc(100dvh - 4.5rem);
     display: grid;
     padding: 4px;
     border-radius: var(--mud-default-borderradius);
@@ -103,22 +215,7 @@
     display: none;
 }
 
-.viewer-mode {
-    background: #151515;
-}
-
-.viewer-mode .reader-controls {
-    order: 1;
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
-    justify-content: center;
-}
-
-.viewer-mode .reader-menu-actions {
-    bottom: 100%;
-    max-height: calc(100dvh - 4.5rem);
-}
-
-.viewer-mode .controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
+.controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
     position: absolute;
     inset: auto 0 0;
     opacity: 0;
@@ -131,11 +228,22 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 16px;
 }
 
-.viewer-mode .reader-content {
-    padding: 0;
+.reader-empty {
+    margin: auto;
+    padding: 16px;
+    text-align: center;
+    color: #eee;
+}
+
+.reader-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    pointer-events: none;
 }
 
 .reader-pages {
@@ -222,38 +330,6 @@
 
 .pages-dialog {
     --dialog-width: 720px;
-}
-
-.about-dialog {
-    --dialog-width: 960px;
-}
-
-.reader-dialog input {
-    max-width: 100%;
-    min-height: 44px;
-}
-
-.reader-dialog input::file-selector-button {
-    min-height: 44px;
-    font: inherit;
-}
-
-.open-mode {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.open-mode select {
-    min-height: 44px;
-    max-width: 100%;
-    padding-inline: 8px;
-    border: 1px solid var(--mud-palette-divider);
-    border-radius: var(--mud-default-borderradius);
-    background: var(--mud-palette-surface);
-    color: inherit;
 }
 
 .page-list {

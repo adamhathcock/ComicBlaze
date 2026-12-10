@@ -13,9 +13,6 @@ internal static class ComicArchiveOptions
             .WithExtensionHint(GetExtensionHint(fileName));
     }
 
-    public static bool CanTryDirectReading(string fileName) =>
-        GetExtensionHint(fileName) is "zip" or "rar" or "7z" or "tar";
-
     private static string? GetExtensionHint(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName))

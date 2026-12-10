@@ -3,9 +3,12 @@
 A CBR/CBZ viewer using Blazor WebAssembly. Archive processing runs in a
 dedicated Web Worker.
 
-SharpCompress 0.50.3 loads local comic archives in the browser. Direct viewing uses
-random-access archive formats; OPFS imports also support forward-only formats and
-extract solid RAR/7z archives sequentially.
+Choose **Add comic** in the Library to import a local archive. When it appears
+in the Library, choose **Read** to open the viewer. The viewer restores your
+last page when you reopen the comic.
+
+SharpCompress 0.50.3 extracts images in the browser. Imports support forward-only
+formats and extract solid RAR/7z archives sequentially.
 
 This is very much a toy project for Blazor WASM learning.
 
@@ -45,14 +48,8 @@ sequenceDiagram
     participant Worker as Dedicated Web Worker
     participant OPFS as Origin Private File System
 
-    alt Direct viewing
-        UI->>Worker: OpenArchive (archive bytes)
-        Worker-->>UI: Page index
-        loop First page and subsequent navigation
-            UI->>Worker: GetArchivePage
-            Worker-->>UI: Extracted image buffer
-        end
-    else Import to the library
+    rect rgb(246, 239, 234)
+        Note over UI,OPFS: Add comic in the Library
         UI->>Worker: BeginImport (archive bytes)
         Worker->>OPFS: Reserve a folder named after the archive
         Worker-->>UI: Import ID
@@ -64,16 +61,15 @@ sequenceDiagram
         UI->>Worker: CompleteImport
         Worker->>OPFS: Write manifest
         Worker-->>UI: Manifest
-        loop First page and subsequent navigation
-            UI->>Worker: GetPage
-            Worker->>OPFS: Read stored page
-            Worker-->>UI: Image buffer
-        end
+    end
+    UI->>Worker: OpenComic (Read in Library)
+    Worker-->>UI: Manifest
+    loop First page and subsequent navigation in the viewer
+        UI->>Worker: GetPage
+        Worker->>OPFS: Read stored page
+        Worker-->>UI: Image buffer
     end
 ```
-
-Reopening a comic from the library reads its manifest and then uses the same
-`GetPage` requests to display stored pages.
 
 ## Development
 

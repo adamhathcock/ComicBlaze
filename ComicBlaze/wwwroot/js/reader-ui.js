@@ -1,7 +1,6 @@
 export function attach(reader, component) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    const isViewing = () => reader.isConnected && reader.classList.contains("viewer-mode");
     const openMenu = () => reader.querySelector(".reader-menu[open]");
     let tap;
 
@@ -13,7 +12,7 @@ export function attach(reader, component) {
     }
 
     document.addEventListener("keydown", event => {
-        if (!isViewing() || event.defaultPrevented || document.querySelector("dialog[open]")
+        if (!reader.isConnected || event.defaultPrevented || document.querySelector("dialog[open]")
             || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
             || event.target.closest("input, textarea, select, [contenteditable]")) {
             return;
@@ -39,7 +38,7 @@ export function attach(reader, component) {
             closeMenu(menu, false);
         }
 
-        tap = isViewing() && reader.contains(event.target)
+        tap = reader.contains(event.target)
                 && event.isPrimary && event.button === 0 && event.target.matches(".reader-page")
             ? { id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp }
             : null;
@@ -84,18 +83,11 @@ export function attach(reader, component) {
     return { detach: () => listeners.abort() };
 }
 
-export function focusReader(reader, viewing) {
-    if (!viewing && document.fullscreenElement === reader) {
-        document.exitFullscreen().catch(console.warn);
-    }
-    const target = viewing ? reader : reader.querySelector("[data-enter-viewer]");
-    target?.focus({ preventScroll: true });
+export function focusReader(reader) {
+    reader.focus({ preventScroll: true });
 }
 
-export function showDialog(dialog, resetForm) {
-    if (resetForm) {
-        dialog.querySelector('input[type="file"]').value = "";
-    }
+export function showDialog(dialog) {
     dialog.showModal();
 }
 

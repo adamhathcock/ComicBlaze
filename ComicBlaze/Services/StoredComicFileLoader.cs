@@ -9,7 +9,7 @@ namespace ComicBlaze.Services;
 
 internal static class StoredComicFileLoader
 {
-    public static async Task<OpfsComicReader> ImportAsync(
+    public static async Task<StoredComicInfo> ImportAsync(
         IBrowserFile file,
         ComicOpfsStorage storage,
         LogLevel logLevel,
@@ -39,8 +39,9 @@ internal static class StoredComicFileLoader
             await reportProgress(
                 new ComicImportProgress("Finalizing", null, completedPages, completedPages)
             );
-            var manifest = await storage.CompleteImportAsync(comicId, cancellationToken);
-            return new OpfsComicReader(storage, manifest);
+            cancellationToken.ThrowIfCancellationRequested();
+            // Once the manifest write starts, let the worker finish publishing the import.
+            return await storage.CompleteImportAsync(comicId, CancellationToken.None);
         }
         catch
         {

@@ -1,113 +1,196 @@
+@page "/"
+@page "/index.html"
 @page "/browse"
+@using System.Threading
+@implements IDisposable
+@inject NavigationManager Navigation
 @inject ComicStorageSettings StorageSettings
 @inject ComicOpfsStorage OpfsStorage
 @inject ILogger<Browse> Logger
 
-<MudAppBar Elevation="1" Fixed="false" Class="comic-app-bar">
-    <MudText Typo="Typo.h6">Comic Blaze</MudText>
-    <MudSpacer />
-    <MudButton Class="reader-action" Color="Color.Inherit" Variant="Variant.Text" Href="/">Reader</MudButton>
-    <MudButton Class="reader-action" Color="Color.Inherit" Variant="Variant.Text" Href="/debug">Debug</MudButton>
-</MudAppBar>
+<PageTitle>Library · ComicBlaze</PageTitle>
+<AppHeader />
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="pa-4">
-    <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-4">
+<MudContainer MaxWidth="MaxWidth.Large" Class="library-content" role="main">
+    <div class="library-heading">
         <div>
-            <MudText Typo="Typo.h4">Stored comics</MudText>
-            <MudText Typo="Typo.body1">Comics extracted into this browser's private file system.</MudText>
+            <MudText Typo="Typo.h4" HtmlTag="h1">Library</MudText>
+            <MudText Typo="Typo.body1" Class="mud-text-secondary">Your comics are stored in this browser.</MudText>
         </div>
-        <MudButton Class="reader-action" Variant="Variant.Outlined" OnClick="LoadAsync">Refresh</MudButton>
+        <label class="library-add comic-action">
+            <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
+            <span>Add comic</span>
+            <InputFile @key="_filePickerVersion" OnChange="ImportAsync" accept="@ArchiveFileTypes"
+                       disabled="@Busy" aria-label="Add comic" />
+        </label>
     </div>
 
     @if (_error is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_error</MudAlert>
     }
-    else if (_loading)
+    @if (_notice is not null)
     {
-        <MudProgressLinear Indeterminate="true" />
+        <MudAlert Severity="Severity.Success" Class="mb-4" role="status">@_notice</MudAlert>
     }
-    else if (_comics.Count == 0)
+    @if (_importFileName is not null)
     {
-        <MudAlert Severity="Severity.Info">No comics are stored locally.</MudAlert>
-    }
-    else
-    {
-        <MudTable Items="_comics" Hover="true" Breakpoint="Breakpoint.Sm">
-            <HeaderContent>
-                <MudTh>Comic</MudTh>
-                <MudTh>Pages</MudTh>
-                <MudTh>Source size</MudTh>
-                <MudTh>Stored</MudTh>
-                <MudTh>Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate Context="comic">
-                <MudTd DataLabel="Comic"><span class="comic-file-name">@comic.Name</span></MudTd>
-                <MudTd DataLabel="Pages">@comic.ExtractedPageCount / @comic.Pages.Count</MudTd>
-                <MudTd DataLabel="Source size">@FormatBytes(comic.ArchiveBytes)</MudTd>
-                <MudTd DataLabel="Stored">@FormatStoredAt(comic.StoredAt)</MudTd>
-                <MudTd>
-                    <div class="d-flex flex-wrap gap-1">
-                        <MudButton Class="reader-action" Variant="Variant.Outlined" Href="@($"/?comic={Uri.EscapeDataString(comic.Id)}")">Open</MudButton>
-                        <MudButton Class="reader-action" Variant="Variant.Text" OnClick="@(() => BrowseFiles(comic))">Files</MudButton>
-                        <MudButton Class="reader-action" Color="Color.Error" Variant="Variant.Text" OnClick="@(() => DeleteAsync(comic))">Delete</MudButton>
-                    </div>
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
-
-    @if (_selectedComic is not null)
-    {
-        <MudPaper Elevation="1" Class="pa-4 mt-4">
-            <div class="d-flex flex-wrap align-center justify-space-between gap-2 mb-3">
-                <MudText Typo="Typo.h6" Class="comic-file-name">Files in @_selectedComic.Name</MudText>
-                <MudButton Class="reader-action" Variant="Variant.Text" OnClick="CloseFileBrowser">Close</MudButton>
-            </div>
-            <MudSimpleTable Dense="true" Hover="true">
-                <thead>
-                    <tr><th>Stored file</th><th>Type</th></tr>
-                </thead>
-                <tbody>
-                    @foreach (var page in _selectedComic.Pages)
-                    {
-                        <tr><td class="comic-file-name">@(page.Name)</td><td>@(page.ContentType)</td></tr>
-                    }
-                </tbody>
-            </MudSimpleTable>
+        <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4" role="status">
+            <MudText Typo="Typo.subtitle1" Class="comic-file-name">Adding @_importFileName</MudText>
+            <MudText Typo="Typo.body2">
+                @(_importProgress?.Stage ?? "Reading archive")
+                @if (_importProgress is { CompletedPages: > 0 } progress)
+                {
+                    <span>· @progress.CompletedPages @(progress.TotalPages > 0 ? $"/ {progress.TotalPages}" : "") pages</span>
+                }
+            </MudText>
+            <MudProgressLinear Color="Color.Primary" Class="mt-3"
+                               Indeterminate="@(_importProgress is not { TotalPages: > 0 })" Value="@ImportPercent" />
         </MudPaper>
     }
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" aria-label="Loading comics" />
+    }
+    else if (_comics.Count > 0)
+    {
+        <ul class="library-list" aria-label="Stored comics">
+            @foreach (var comic in _comics)
+            {
+                <li @key="comic.Id">
+                    <MudPaper Outlined="true" Elevation="0" Class="pa-4">
+                        <div class="library-comic">
+                            <div>
+                                <MudText Typo="Typo.h6" HtmlTag="h2" Class="comic-file-name">@comic.Name</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                                    @comic.ExtractedPageCount @(comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(comic.ArchiveBytes)
+                                </MudText>
+                            </div>
+                            <div class="library-actions">
+                                <MudButton Class="comic-action" Color="Color.Primary" Variant="Variant.Outlined"
+                                           Href="@ViewerUrl(comic.Id)" Disabled="Busy">Read</MudButton>
+                                <MudButton Class="comic-action" Variant="Variant.Text" Disabled="Busy"
+                                           aria-expanded="@(_selectedComicId == comic.Id ? "true" : "false")"
+                                           OnClick="@(() => ToggleFiles(comic))">Files</MudButton>
+                                <MudButton Class="comic-action" Color="Color.Error" Variant="Variant.Text" Disabled="Busy"
+                                           OnClick="@(() => _comicToDelete = comic)">Delete</MudButton>
+                            </div>
+                        </div>
+
+                        @if (_comicToDelete?.Id == comic.Id)
+                        {
+                            <div class="library-detail">
+                                <MudText Typo="Typo.body2">Delete this comic and its extracted pages from the library?</MudText>
+                                <div class="library-actions mt-2">
+                                    <MudButton Class="comic-action" Color="Color.Error" Variant="Variant.Filled" Disabled="Busy"
+                                               OnClick="@(() => DeleteAsync(comic))">Delete comic</MudButton>
+                                    <MudButton Class="comic-action" Disabled="Busy" OnClick="@(() => _comicToDelete = null)">Cancel</MudButton>
+                                </div>
+                            </div>
+                        }
+                        @if (_selectedComicId == comic.Id)
+                        {
+                            <div class="library-detail">
+                                <MudText Typo="Typo.body2" Class="mb-2">Added @FormatStoredAt(comic.StoredAt)</MudText>
+                                <MudSimpleTable Dense="true">
+                                    <thead>
+                                        <tr><th>Stored file</th><th>Type</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var file in comic.Pages)
+                                        {
+                                            <tr><td class="comic-file-name">@file.Name</td><td>@file.ContentType</td></tr>
+                                        }
+                                    </tbody>
+                                </MudSimpleTable>
+                            </div>
+                        }
+                    </MudPaper>
+                </li>
+            }
+        </ul>
+    }
+    else if (_error is null && _importFileName is null)
+    {
+        <MudPaper Outlined="true" Elevation="0" Class="pa-6">
+            <MudText Typo="Typo.h6" HtmlTag="h2">Your library is empty</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Choose Add comic to import a CBZ, CBR, or another supported comic archive.</MudText>
+        </MudPaper>
+    }
+
+    <MudButton Class="comic-action mt-4" Variant="Variant.Text" Disabled="Busy" OnClick="LoadAsync">Refresh library</MudButton>
 </MudContainer>
 
 @code {
-    private readonly List<StoredComicInfo> _comics = [];
-    private bool _loading;
-    private string? _error;
-    private StoredComicInfo? _selectedComic;
+    private const string ArchiveFileTypes =
+        ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.gz,.tgz,.zip,.bz2,.xz,.lz,.zst";
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private readonly List<StoredComicInfo> _comics = [];
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _loading = true;
+    private bool _deleting;
+    private int _filePickerVersion;
+    private string? _error;
+    private string? _notice;
+    private string? _importFileName;
+    private ComicImportProgress? _importProgress;
+    private string? _selectedComicId;
+    private StoredComicInfo? _comicToDelete;
+    private bool Busy => _loading || _deleting || _importFileName is not null;
+    private double ImportPercent => _importProgress is { TotalPages: > 0 } progress
+        ? 100d * progress.CompletedPages / progress.TotalPages
+        : 0;
+
+    [SupplyParameterFromQuery(Name = "comic")]
+    private string? LegacyComicId { get; set; }
+
+    protected override void OnParametersSet()
     {
-        if (firstRender)
+        if (!string.IsNullOrWhiteSpace(LegacyComicId))
         {
-            await StorageSettings.InitializeAsync();
-            await LoadAsync();
-            StateHasChanged();
+            Navigation.NavigateTo(ViewerUrl(LegacyComicId), replace: true);
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && string.IsNullOrWhiteSpace(LegacyComicId))
+        {
+            var cancellationToken = _lifetime.Token;
+            await StorageSettings.InitializeAsync();
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await LoadAsync();
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    StateHasChanged();
+                }
+            }
+        }
+    }
+
+    private static string ViewerUrl(string comicId) => $"/viewer?comic={Uri.EscapeDataString(comicId)}";
+
     private async Task LoadAsync()
     {
+        var cancellationToken = _lifetime.Token;
         _error = null;
+        _notice = null;
         _loading = true;
         try
         {
+            var comics = await OpfsStorage.ListAsync(StorageSettings.LogLevel, cancellationToken);
             _comics.Clear();
-            _comics.AddRange(await OpfsStorage.ListAsync(StorageSettings.LogLevel));
+            _comics.AddRange(comics);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Unable to load stored comics.");
-            _error = ex.Message;
+            _error = $"Unable to load the library: {ex.Message}";
         }
         finally
         {
@@ -115,34 +198,92 @@
         }
     }
 
+    private async Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        if (Busy || args.FileCount != 1)
+        {
+            return;
+        }
+
+        var cancellationToken = _lifetime.Token;
+        var file = args.File;
+        _importFileName = file.Name;
+        _importProgress = null;
+        _error = null;
+        _notice = null;
+        try
+        {
+            var comic = await StoredComicFileLoader.ImportAsync(
+                file,
+                OpfsStorage,
+                StorageSettings.LogLevel,
+                progress =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _importProgress = progress;
+                    return InvokeAsync(StateHasChanged);
+                },
+                cancellationToken
+            );
+            _comics.Insert(0, comic);
+            _notice = $"Added {comic.Name} to the library.";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (ComicLibraryStorageException ex)
+        {
+            Logger.LogWarning(ex, "Unable to import {FileName} to the library.", file.Name);
+            _error = ex.IsQuotaExceeded
+                ? "There isn’t enough browser storage to add this comic."
+                : "This browser’s library storage is unavailable.";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to import archive {FileName}.", file.Name);
+            _error = "Unable to add this archive. Choose a supported comic archive that contains images.";
+        }
+        finally
+        {
+            _importFileName = null;
+            _importProgress = null;
+            _filePickerVersion++;
+        }
+    }
+
     private async Task DeleteAsync(StoredComicInfo comic)
     {
+        if (Busy)
+        {
+            return;
+        }
+
         _error = null;
+        _notice = null;
+        _deleting = true;
         try
         {
             await OpfsStorage.DeleteAsync(comic.Id);
             _comics.Remove(comic);
-            if (_selectedComic?.Id == comic.Id)
+            if (_selectedComicId == comic.Id)
             {
-                _selectedComic = null;
+                _selectedComicId = null;
             }
+            _comicToDelete = null;
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Unable to delete stored comic {ComicId}.", comic.Id);
-            _error = ex.Message;
+            _error = $"Unable to delete this comic: {ex.Message}";
+        }
+        finally
+        {
+            _deleting = false;
         }
     }
 
-    private void BrowseFiles(StoredComicInfo comic)
-    {
-        _selectedComic = comic;
-    }
-
-    private void CloseFileBrowser()
-    {
-        _selectedComic = null;
-    }
+    private void ToggleFiles(StoredComicInfo comic) =>
+        _selectedComicId = _selectedComicId == comic.Id ? null : comic.Id;
 
     private static string FormatBytes(long bytes)
     {
@@ -158,10 +299,12 @@
         return $"{size:0.##} {units[unit]}";
     }
 
-    private static string FormatStoredAt(string storedAt)
+    private static string FormatStoredAt(string storedAt) =>
+        DateTimeOffset.TryParse(storedAt, out var parsed) ? parsed.ToLocalTime().ToString("g") : storedAt;
+
+    public void Dispose()
     {
-        return DateTimeOffset.TryParse(storedAt, out var parsed)
-            ? parsed.ToLocalTime().ToString("g")
-            : storedAt;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 }

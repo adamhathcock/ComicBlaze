@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using ComicBlaze.Components;
 using ComicBlaze.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -12,37 +11,24 @@ namespace ComicBlaze.Pages;
 
 public partial class Index : IAsyncDisposable
 {
-    private const string ArchiveFileTypes =
-        ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.zip,.gz,.bz2,.xz,.lz,.zst";
-
     private readonly ComicPageNavigator _navigator = new();
     private string? _pageInfo;
     private string? _loadError;
-    private string? _openError;
     private BrowserObjectUrlManager? _objectUrls;
     private ComicReadingProgress? _readingProgress;
     private ElementReference _readerElement;
     private ElementReference _pageViewport;
-    private ElementReference _openFileDialog;
     private ElementReference _pagesDialog;
-    private ElementReference _aboutDialog;
     private IJSObjectReference? _readerUi;
     private IJSObjectReference? _readerListeners;
     private DotNetObjectReference<Index>? _readerReference;
-    private bool _viewerMode;
-    private bool _showControls;
+    private Task? _initialization;
+    private bool _showControls = true;
     private bool _focusReader;
     private bool _fitWidth;
     private bool _twoPages;
     private string? _renderedComicUrl;
     private bool _isLoading;
-    private bool _isOpeningFile;
-    private OpeningMode _openingMode;
-    private IBrowserFile? _directReadFile;
-    private bool _isImporting;
-    private int _importCompleted;
-    private int _importTotal;
-    private string? _importStage;
     private bool _isReady;
     private long _comicOpenRequest;
     private bool _disposed;
@@ -86,9 +72,6 @@ public partial class Index : IAsyncDisposable
         }
     }
 
-    private double ImportProgressPercent =>
-        _importTotal == 0 ? 0 : 100d * _importCompleted / _importTotal;
-
     [Inject]
     private IJSRuntime JS { get; set; } = default!;
 
@@ -108,45 +91,62 @@ public partial class Index : IAsyncDisposable
     {
         if (firstRender)
         {
-            _objectUrls = new BrowserObjectUrlManager(JS);
-            _readingProgress = new ComicReadingProgress(JS, Logger);
-            try
+            _initialization = InitializeReaderAsync();
+            await _initialization;
+            if (_disposed)
             {
-                await _objectUrls.InitializeAsync();
-                await StorageSettings.InitializeAsync();
-                _readerUi = await JS.ImportModuleAsync("./js/reader-ui.js");
-                _readerReference = DotNetObjectReference.Create(this);
-                _readerListeners = await _readerUi.InvokeBrowserAsync<IJSObjectReference>(
-                    "attach",
-                    _readerElement,
-                    _readerReference
-                );
-            }
-            catch (JSException exception)
-            {
-                Logger.LogError(exception, "Unable to initialize the comic reader.");
-                _loadError = exception.Message;
-                await InvokeAsync(StateHasChanged);
                 return;
             }
-
-            _isReady = true;
-            ConfigureNavigator();
-            await OpenRequestedStoredComicAsync();
-            await InvokeAsync(StateHasChanged);
+            if (_isReady)
+            {
+                await OpenRequestedStoredComicAsync();
+            }
+            else
+            {
+                await InvokeAsync(StateHasChanged);
+            }
             return;
         }
 
+        if (_disposed)
+        {
+            return;
+        }
         if (_focusReader && _readerUi is not null)
         {
             _focusReader = false;
-            await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement, _viewerMode);
+            await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement);
         }
 
         if (_renderedComicUrl != ComicUrl && _readerUi is not null)
         {
             _renderedComicUrl = ComicUrl;
             await _readerUi.InvokeBrowserVoidAsync("resetPageScroll", _pageViewport);
+        }
+    }
+
+    private async Task InitializeReaderAsync()
+    {
+        _objectUrls = new BrowserObjectUrlManager(JS);
+        _readingProgress = new ComicReadingProgress(JS, Logger);
+        try
+        {
+            await _objectUrls.InitializeAsync();
+            await StorageSettings.InitializeAsync();
+            _readerUi = await JS.ImportModuleAsync("./js/reader-ui.js");
+            _readerReference = DotNetObjectReference.Create(this);
+            _readerListeners = await _readerUi.InvokeBrowserAsync<IJSObjectReference>(
+                "attach",
+                _readerElement,
+                _readerReference
+            );
+            ConfigureNavigator();
+            _isReady = true;
+        }
+        catch (JSException exception)
+        {
+            Logger.LogError(exception, "Unable to initialize the comic reader.");
+            _loadError = exception.Message;
         }
     }
 
@@ -158,7 +158,7 @@ public partial class Index : IAsyncDisposable
         }
     }
 
-    public Task Home()
+    private Task Home()
     {
         return LoadPage(0);
     }
@@ -183,148 +183,13 @@ public partial class Index : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            if (_disposed)
+            {
+                return;
+            }
             Logger.LogError(ex, "Unable to load comic page.");
             _loadError = $"Unable to load this page: {ex.Message}";
         }
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private Task ReadFile(InputFileChangeEventArgs eventArgs)
-    {
-        return OpenFileAsync(eventArgs.File, _openingMode == OpeningMode.ImportToLibrary);
-    }
-
-    private Task RetryDirectReading()
-    {
-        return _directReadFile is { } file
-            ? OpenFileAsync(file, import: false)
-            : Task.CompletedTask;
-    }
-
-    private async Task OpenFileAsync(IBrowserFile file, bool import)
-    {
-        if (!_isReady || _isOpeningFile)
-        {
-            return;
-        }
-
-        _isOpeningFile = true;
-        var request = ++_comicOpenRequest;
-        ClearOpenFile();
-
-        IComicPageSource? reader = null;
-        try
-        {
-            if (import)
-            {
-                _pageInfo = "archive";
-                _importStage = "Opening archive";
-                _importCompleted = 0;
-                _importTotal = 0;
-                _isImporting = true;
-                _isLoading = true;
-                await InvokeAsync(StateHasChanged);
-                reader = await StoredComicFileLoader.ImportAsync(
-                    file,
-                    OpfsStorage,
-                    StorageSettings.LogLevel,
-                    progress =>
-                        IsCurrentOpen(request)
-                            ? ReportImportProgressAsync(progress)
-                            : Task.CompletedTask
-                );
-            }
-            else
-            {
-                reader = await ComicArchiveFileLoader.OpenAsync(file, JS);
-            }
-
-            if (!IsCurrentOpen(request))
-            {
-                return;
-            }
-
-            _isImporting = false;
-            _loadError = null;
-            var replacement = ReplaceCurrentComicAsync(reader);
-            reader = null;
-            await replacement;
-            if (!IsCurrentOpen(request))
-            {
-                return;
-            }
-
-            await Home();
-            if (!IsCurrentOpen(request))
-            {
-                return;
-            }
-
-            if (CurrentPage is null)
-            {
-                if (Reader is OpfsComicReader imported)
-                {
-                    await OpfsStorage.DeleteAsync(imported.Manifest.Id);
-                    if (IsCurrentOpen(request))
-                    {
-                        await ReplaceCurrentComicAsync(null);
-                    }
-                }
-
-                throw new InvalidOperationException(
-                    _loadError ?? "The archive has no readable pages."
-                );
-            }
-
-            await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _openFileDialog);
-            EnterViewer();
-        }
-        catch (ComicLibraryStorageException ex)
-        {
-            if (IsCurrentOpen(request))
-            {
-                Logger.LogWarning(ex, "Unable to import {FileName} to the library.", file.Name);
-                _openError = ex.IsQuotaExceeded
-                    ? "There isn't enough browser storage to import this comic."
-                    : "The browser's library storage is unavailable.";
-                if (ComicArchiveOptions.CanTryDirectReading(file.Name))
-                {
-                    _directReadFile = file;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (IsCurrentOpen(request))
-            {
-                Logger.LogError(ex, "Unable to open archive {FileName}.", file.Name);
-                _openError =
-                    "Unable to open this archive. Choose another comic archive and try again.";
-            }
-        }
-        finally
-        {
-            _isOpeningFile = false;
-            if (IsCurrentOpen(request))
-            {
-                _isLoading = false;
-            }
-            _isImporting = false;
-            if (reader is not null)
-            {
-                await reader.DisposeAsync();
-            }
-        }
-    }
-
-    private async Task ReportImportProgressAsync(ComicImportProgress progress)
-    {
-        _importStage = progress.Stage;
-        _pageInfo = progress.PageName ?? "archive";
-        _importCompleted = progress.CompletedPages;
-        _importTotal = progress.TotalPages;
-        _isImporting = true;
-        _isLoading = true;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -366,7 +231,6 @@ public partial class Index : IAsyncDisposable
 
     private async Task ReplaceCurrentComicAsync(IComicPageSource? reader)
     {
-        _viewerMode = false;
         var replacement = _navigator.ReplaceReaderAsync(reader);
         _objectUrls?.Clear();
         await replacement;
@@ -377,21 +241,27 @@ public partial class Index : IAsyncDisposable
     private async Task OpenRequestedStoredComicAsync()
     {
         var comicId = StoredComicId;
-        if (string.IsNullOrWhiteSpace(comicId))
+        if (
+            comicId is not null
+            && Reader is OpfsComicReader active
+            && active.Manifest.Id == comicId
+        )
         {
             return;
         }
 
         var request = ++_comicOpenRequest;
-        if (Reader is OpfsComicReader active && active.Manifest.Id == comicId)
-        {
-            _isLoading = false;
-            return;
-        }
-
         OpfsComicReader? reader = null;
         try
         {
+            _loadError = null;
+            _showControls = true;
+            await ReplaceCurrentComicAsync(null);
+            if (!IsCurrentOpen(request) || string.IsNullOrWhiteSpace(comicId))
+            {
+                return;
+            }
+
             _isLoading = true;
             _pageInfo = "stored comic";
             await InvokeAsync(StateHasChanged);
@@ -410,7 +280,6 @@ public partial class Index : IAsyncDisposable
                 return;
             }
 
-            _loadError = null;
             await LoadPage(bookmark);
             if (bookmark != 0 && CurrentPage is null && IsCurrentOpen(request))
             {
@@ -424,7 +293,7 @@ public partial class Index : IAsyncDisposable
 
             if (CurrentPage is not null)
             {
-                EnterViewer();
+                _focusReader = true;
             }
             else
             {
@@ -458,28 +327,13 @@ public partial class Index : IAsyncDisposable
         return ShowDialogAsync(_pagesDialog);
     }
 
-    private async Task Open()
-    {
-        ClearOpenFile();
-        _openingMode = StorageSettings.StorageEnabled
-            ? OpeningMode.ImportToLibrary
-            : OpeningMode.ReadDirectly;
-        await ShowDialogAsync(_openFileDialog, resetForm: true);
-    }
-
-    private void ClearOpenFile()
-    {
-        _openError = null;
-        _directReadFile = null;
-    }
-
-    private async Task ShowDialogAsync(ElementReference dialog, bool resetForm = false)
+    private async Task ShowDialogAsync(ElementReference dialog)
     {
         try
         {
             if (_readerUi is not null)
             {
-                await _readerUi.InvokeBrowserVoidAsync("showDialog", dialog, resetForm);
+                await _readerUi.InvokeBrowserVoidAsync("showDialog", dialog);
             }
         }
         catch (JSException ex)
@@ -489,28 +343,10 @@ public partial class Index : IAsyncDisposable
         }
     }
 
-    private Task About()
-    {
-        return ShowDialogAsync(_aboutDialog);
-    }
-
     private async Task PageClicked(int page)
     {
         await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _pagesDialog);
         await LoadPage(page);
-    }
-
-    private void EnterViewer()
-    {
-        _viewerMode = true;
-        _showControls = true;
-        _focusReader = true;
-    }
-
-    private void ExitViewer()
-    {
-        _viewerMode = false;
-        _focusReader = true;
     }
 
     private void FitPage() => _fitWidth = false;
@@ -535,23 +371,17 @@ public partial class Index : IAsyncDisposable
     [JSInvokable]
     public Task ToggleViewerControls()
     {
-        if (_viewerMode)
-        {
-            _showControls = !_showControls;
-        }
-
+        _showControls = !_showControls;
         return InvokeAsync(StateHasChanged);
-    }
-
-    private enum OpeningMode
-    {
-        ReadDirectly,
-        ImportToLibrary,
     }
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        if (_initialization is not null)
+        {
+            await _initialization;
+        }
         await ReplaceCurrentComicAsync(null);
         await _navigator.DisposeAsync();
         if (_objectUrls is not null)
