@@ -16,57 +16,13 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
 
     public ComicReaderPage? CurrentPage { get; private set; }
 
+    public ComicReaderPage? FacingPage { get; private set; }
+
     public Func<string, Task>? LoadingPage { get; set; }
 
     public Func<string, Task>? LoadedPage { get; set; }
 
     public Func<IComicPageSource, ComicReaderPage, Task>? PageDisplayed { get; set; }
-
-    public Task LoadAsync(int pageIndex, Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage)
-    {
-        IComicPageSource? reader;
-        ComicPageIndex page;
-        lock (_stateLock)
-        {
-            reader = _reader;
-            if (reader is null || pageIndex < 0 || pageIndex >= reader.Index.Count)
-            {
-                return Task.CompletedTask;
-            }
-
-            page = reader.Index[pageIndex];
-        }
-
-        return LoadAsync(
-            reader,
-            page.Name,
-            cancellationToken => reader.GetPageByIndex(pageIndex, cancellationToken),
-            displayPage
-        );
-    }
-
-    public Task LoadAsync(
-        ComicPageIndex page,
-        Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage
-    )
-    {
-        ArgumentNullException.ThrowIfNull(page);
-
-        IComicPageSource? reader;
-        lock (_stateLock)
-        {
-            reader = _reader;
-        }
-
-        return reader is null
-            ? Task.CompletedTask
-            : LoadAsync(
-                reader,
-                page.Name,
-                cancellationToken => reader.GetPage(page, cancellationToken),
-                displayPage
-            );
-    }
 
     public async Task ReplaceReaderAsync(IComicPageSource? reader)
     {
@@ -80,6 +36,7 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
             previousReader = _reader;
             _reader = reader;
             CurrentPage = null;
+            FacingPage = null;
         }
 
         Cancel(cancellation);
@@ -89,25 +46,32 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         }
     }
 
-    private async Task LoadAsync(
-        IComicPageSource reader,
-        string pageName,
-        Func<CancellationToken, ValueTask<ComicReaderPage?>> getPage,
-        Func<ComicReaderPage, Func<bool>, Task<bool>> displayPage
+    public async Task LoadAsync(
+        int pageIndex,
+        bool twoPages,
+        Func<ComicReaderPage, ComicReaderPage?, Func<bool>, Task<bool>> displayPages
     )
     {
-        ArgumentNullException.ThrowIfNull(displayPage);
+        ArgumentNullException.ThrowIfNull(displayPages);
 
+        IComicPageSource reader;
+        ComicReaderPage? currentPage;
+        ComicReaderPage? facingPage;
+        string pageName;
         CancellationTokenSource cancellation;
         CancellationTokenSource? previousCancellation;
         long requestId;
         lock (_stateLock)
         {
-            if (!ReferenceEquals(reader, _reader))
+            if (_reader is null || pageIndex < 0 || pageIndex >= _reader.Index.Count)
             {
                 return;
             }
 
+            reader = _reader;
+            currentPage = CurrentPage;
+            facingPage = FacingPage;
+            pageName = reader.Index[pageIndex].Name;
             cancellation = new CancellationTokenSource();
             previousCancellation = _pageLoadCancellation;
             _pageLoadCancellation = cancellation;
@@ -122,13 +86,32 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
                 await LoadingPage(pageName);
             }
 
-            var page = await getPage(cancellation.Token);
+            ValueTask<ComicReaderPage?> GetPageAsync(int index)
+            {
+                if (currentPage?.Index == index)
+                {
+                    return ValueTask.FromResult<ComicReaderPage?>(currentPage);
+                }
+
+                return facingPage?.Index == index
+                    ? ValueTask.FromResult<ComicReaderPage?>(facingPage)
+                    : reader.GetPageByIndex(index, cancellation.Token);
+            }
+
+            var page = await GetPageAsync(pageIndex);
             if (page is null || !IsCurrentRequest(reader, requestId))
             {
                 return;
             }
 
-            if (!await displayPage(page, () => IsCurrentRequest(reader, requestId)))
+            var spread = ComicPageSpread.ForPage(pageIndex, reader.Index.Count, twoPages);
+            var facing = spread.GetFacingIndex(pageIndex) is { } facingIndex
+                ? await GetPageAsync(facingIndex)
+                : null;
+            if (
+                !IsCurrentRequest(reader, requestId)
+                || !await displayPages(page, facing, () => IsCurrentRequest(reader, requestId))
+            )
             {
                 return;
             }
@@ -141,8 +124,10 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
                     return;
                 }
 
+                var moved = !ReferenceEquals(CurrentPage, page);
                 CurrentPage = page;
-                displayed = PageDisplayed?.Invoke(reader, page);
+                FacingPage = facing;
+                displayed = moved ? PageDisplayed?.Invoke(reader, page) : null;
             }
 
             if (displayed is not null)

@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using ComicBlaze.Components;
 using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
@@ -7,83 +8,124 @@ namespace ComicBlaze.Services;
 internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 {
     private readonly IJSRuntime _javascript;
-    private IJSInProcessObjectReference? _module;
-    private string? _currentUrl;
+    private IJSObjectReference? _module;
 
     public BrowserObjectUrlManager(IJSRuntime javascript)
     {
         _javascript = javascript;
     }
 
-    public string? CurrentUrl => _currentUrl;
+    public PageImage? Current { get; private set; }
+
+    public PageImage? Facing { get; private set; }
 
     public async Task InitializeAsync()
     {
-        try
-        {
-            _module ??= await _javascript.InvokeAsync<IJSInProcessObjectReference>(
-                "import",
-                "./js/object-url.js"
-            );
-        }
-        catch (JSException exception)
-        {
-            throw new JSException("Unable to load the browser image module.", exception);
-        }
+        _module ??= await _javascript.ImportModuleAsync("./js/object-url.js");
     }
 
     public async Task<bool> ReplaceAsync(
-        byte[] bytes,
-        string contentType,
+        ComicReaderPage page,
+        ComicReaderPage? facingPage,
         Func<bool> isCurrentRequest
     )
     {
-        ArgumentNullException.ThrowIfNull(bytes);
-        ArgumentException.ThrowIfNullOrWhiteSpace(contentType);
-        ArgumentNullException.ThrowIfNull(isCurrentRequest);
+        var previous = Current;
+        var previousFacing = Facing;
+        PageImage? next = null;
+        PageImage? nextFacing = null;
+        try
+        {
+            next = await GetImageAsync(page);
+            if (!isCurrentRequest())
+            {
+                return false;
+            }
+
+            nextFacing = facingPage is null ? null : await GetImageAsync(facingPage);
+            if (!isCurrentRequest())
+            {
+                return false;
+            }
+
+            Current = next;
+            Facing = nextFacing;
+            RevokeIfUnused(previous);
+            RevokeIfUnused(previousFacing);
+            return true;
+        }
+        finally
+        {
+            // A superseded or failed load still owns any URLs it created.
+            if (!ReferenceEquals(next, previous) && !ReferenceEquals(next, previousFacing))
+            {
+                RevokeIfUnused(next);
+            }
+
+            if (
+                !ReferenceEquals(nextFacing, previous)
+                && !ReferenceEquals(nextFacing, previousFacing)
+            )
+            {
+                RevokeIfUnused(nextFacing);
+            }
+        }
+    }
+
+    private async ValueTask<PageImage> GetImageAsync(ComicReaderPage page)
+    {
+        if (Current is { } current && ReferenceEquals(current.Page, page))
+        {
+            return current;
+        }
+
+        if (Facing is { } facing && ReferenceEquals(facing.Page, page))
+        {
+            return facing;
+        }
 
         var module = _module
             ?? throw new InvalidOperationException("The browser image loader is not ready.");
-        var newUrl = await module.InvokeBrowserAsync<string>("createObjectUrl", bytes, contentType);
-
-        if (!isCurrentRequest())
-        {
-            await module.InvokeBrowserVoidAsync("revokeObjectUrl", newUrl);
-            return false;
-        }
-
-        var previousUrl = _currentUrl;
-        _currentUrl = newUrl;
-        if (previousUrl is not null)
-        {
-            try
-            {
-                module.InvokeVoid("revokeObjectUrl", previousUrl);
-            }
-            catch (JSException exception)
-            {
-                throw new JSException("Unable to release the previous page image.", exception);
-            }
-        }
-
-        return true;
+        var url = await module.InvokeBrowserAsync<string>(
+            "createObjectUrl",
+            page.Bytes,
+            page.ContentType
+        );
+        return new PageImage(page, url);
     }
 
-    public async Task RevokeAsync()
+    private void RevokeIfUnused(PageImage? image)
     {
-        var url = _currentUrl;
-        _currentUrl = null;
-        if (url is not null && _module is not null)
+        if (image is null || ReferenceEquals(Current, image) || ReferenceEquals(Facing, image))
         {
-            await _module.InvokeBrowserVoidAsync("revokeObjectUrl", url);
+            return;
         }
+
+        try
+        {
+            ((IJSInProcessRuntime)_javascript).InvokeVoid("URL.revokeObjectURL", image.Url);
+        }
+        catch (JSException exception)
+        {
+            throw new JSException("Unable to release a page image.", exception);
+        }
+    }
+
+    public void Clear()
+    {
+        var current = Current;
+        var facing = Facing;
+        Current = null;
+        Facing = null;
+        RevokeIfUnused(current);
+        RevokeIfUnused(facing);
     }
 
     public async ValueTask DisposeAsync()
     {
         try
         {
-            await RevokeAsync();
+            Clear();
         }
         finally
         {
@@ -94,4 +136,6 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
             }
         }
     }
+
+    internal sealed record PageImage(ComicReaderPage Page, string Url);
 }

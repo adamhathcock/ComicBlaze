@@ -81,15 +81,22 @@
     position: absolute;
     inset-inline-end: 0;
     min-width: max-content;
+    max-height: calc(100dvh - 7rem);
     display: grid;
     padding: 4px;
     border-radius: var(--mud-default-borderradius);
     background: var(--mud-palette-surface);
     box-shadow: var(--mud-elevation-6);
+    overflow: auto;
 }
 
 .reader-menu-actions .reader-action {
     justify-content: start;
+}
+
+.reader-layout-options {
+    display: flex;
+    gap: 4px;
 }
 
 .comic-reader:not([data-fullscreen-supported]) .reader-fullscreen {
@@ -108,6 +115,7 @@
 
 .viewer-mode .reader-menu-actions {
     bottom: 100%;
+    max-height: calc(100dvh - 4.5rem);
 }
 
 .viewer-mode .controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
@@ -130,6 +138,19 @@
     padding: 0;
 }
 
+.reader-pages {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 4px;
+}
+
+.reader-sheet {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .reader-page {
     display: block;
     flex: none;
@@ -137,6 +158,19 @@
     max-height: 100%;
     margin: auto;
     object-fit: contain;
+}
+
+.page-spread .reader-sheet:first-child .reader-page {
+    margin-inline-end: 0;
+}
+
+.page-spread .reader-sheet:last-child .reader-page {
+    margin-inline-start: 0;
+}
+
+.fit-width .reader-pages {
+    flex: none;
+    align-items: flex-start;
 }
 
 .fit-width .reader-page {

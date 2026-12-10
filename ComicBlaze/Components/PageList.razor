@@ -6,24 +6,17 @@
     public int? CurrentPageIndex { get; set; }
 
     [Parameter]
-    public Func<ComicPageIndex, Task>? PageClicked { get; set; }
-
-    private async Task Callback(ComicPageIndex page)
-    {
-        if (PageClicked is not null)
-        {
-            await PageClicked(page);
-        }
-    }
+    public EventCallback<int> PageClicked { get; set; }
 }
 
 <ol class="page-list">
     @for (var index = 0; index < Pages.Count; index++)
     {
-        var page = Pages[index];
+        var pageIndex = index;
+        var page = Pages[pageIndex];
         <li>
             <button type="button" class="reader-action" aria-current="@(index == CurrentPageIndex ? "page" : null)"
-                    @onclick="@(() => Callback(page))">
+                    @onclick="@(() => PageClicked.InvokeAsync(pageIndex))">
                 <span>Page @(index + 1):</span>
                 <span class="comic-file-name">@(page.Name)</span>
             </button>

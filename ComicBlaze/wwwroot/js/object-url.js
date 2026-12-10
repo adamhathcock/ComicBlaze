@@ -10,7 +10,3 @@ export async function createObjectUrl(bytes, contentType) {
         throw error;
     }
 }
-
-export function revokeObjectUrl(url) {
-    URL.revokeObjectURL(url);
-}

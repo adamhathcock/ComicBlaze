@@ -16,14 +16,14 @@
             @if (CurrentPage is not null)
             {
                 <button type="button" class="reader-action" data-reader-key="ArrowLeft" @onclick="Previous"
-                        disabled="@(CurrentPage.Index == 0)" aria-label="Previous page">
+                        disabled="@(CurrentSpread.FirstIndex == 0)" aria-label="Previous page">
                     <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
                 </button>
                 <button type="button" class="reader-action" @onclick="PagesList" aria-haspopup="dialog">
-                    Page @(CurrentPage.Index + 1) of @Reader?.Index.Count
+                    @PageLabel
                 </button>
                 <button type="button" class="reader-action" data-reader-key="ArrowRight" @onclick="Next"
-                        disabled="@(CurrentPage.Index + 1 == Reader?.Index.Count)" aria-label="Next page">
+                        disabled="@(CurrentSpread.NextIndex >= Reader?.Index.Count)" aria-label="Next page">
                     <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
                 </button>
                 @if (_viewerMode)
@@ -50,6 +50,12 @@
                                 @onclick="FitPage">Fit page</button>
                         <button type="button" class="reader-action" aria-pressed="@(_fitWidth ? "true" : "false")"
                                 @onclick="FitWidth">Fit width</button>
+                        <div class="reader-layout-options" role="group" aria-label="Page layout">
+                            <button type="button" class="reader-action" aria-pressed="@(!_twoPages ? "true" : "false")"
+                                    @onclick="ShowSinglePage">Single page</button>
+                            <button type="button" class="reader-action" aria-pressed="@(_twoPages ? "true" : "false")"
+                                    @onclick="ShowTwoPages">Two pages</button>
+                        </div>
                     }
                     @if (_viewerMode)
                     {
@@ -64,17 +70,24 @@
     </header>
 
     <div @ref="_pageViewport" class="reader-content @(_fitWidth ? "fit-width" : null)">
-        @if (ComicUrl is not null)
+        @if (_loadError is not null)
         {
-            <img src="@ComicUrl" alt="@CurrentPage?.Name" class="reader-page" draggable="false" />
+            <MudAlert Severity="Severity.Error" role="alert">@_loadError</MudAlert>
+        }
+        @if (VisiblePages is { Count: > 0 } pages)
+        {
+            <div class="reader-pages @(pages.Count == 2 ? "page-spread" : null)">
+                @foreach (var image in pages)
+                {
+                    <div class="reader-sheet" @key="image.Page.Index">
+                        <img src="@image.Url" alt="@image.Page.Name" class="reader-page" draggable="false" />
+                    </div>
+                }
+            </div>
         }
         else if (_loadError is null)
         {
             <MudText Typo="Typo.body1">Open a comic archive to start reading.</MudText>
-        }
-        @if (_loadError is not null)
-        {
-            <MudAlert Severity="Severity.Error" role="alert">@_loadError</MudAlert>
         }
     </div>
 </main>

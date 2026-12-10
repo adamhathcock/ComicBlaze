@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using ComicBlaze.Components;
 using ComicBlaze.Services;
@@ -32,6 +33,7 @@ public partial class Index : IAsyncDisposable
     private bool _showControls;
     private bool _focusReader;
     private bool _fitWidth;
+    private bool _twoPages;
     private string? _renderedComicUrl;
     private bool _isLoading;
     private bool _isOpeningFile;
@@ -49,7 +51,40 @@ public partial class Index : IAsyncDisposable
 
     private ComicReaderPage? CurrentPage => _navigator.CurrentPage;
 
-    private string? ComicUrl => _objectUrls?.CurrentUrl;
+    private string? ComicUrl => _objectUrls?.Current?.Url;
+
+    private ComicPageSpread CurrentSpread =>
+        ComicPageSpread.ForPage(CurrentPage!.Index, Reader!.Index.Count, _twoPages);
+
+    private string PageLabel
+    {
+        get
+        {
+            var index = CurrentPage!.Index;
+            var count = Reader!.Index.Count;
+            return _twoPages && _navigator.FacingPage is { } facing
+                ? $"Pages {Math.Min(index, facing.Index) + 1}–{Math.Max(index, facing.Index) + 1} of {count}"
+                : $"Page {index + 1} of {count}";
+        }
+    }
+
+    private IReadOnlyList<BrowserObjectUrlManager.PageImage> VisiblePages
+    {
+        get
+        {
+            if (_objectUrls?.Current is not { } page)
+            {
+                return [];
+            }
+
+            if (!_twoPages || _objectUrls.Facing is not { } facing)
+            {
+                return [page];
+            }
+
+            return page.Page.Index < facing.Page.Index ? [page, facing] : [facing, page];
+        }
+    }
 
     private double ImportProgressPercent =>
         _importTotal == 0 ? 0 : 100d * _importCompleted / _importTotal;
@@ -130,37 +165,28 @@ public partial class Index : IAsyncDisposable
 
     private Task Next()
     {
-        return LoadPage((CurrentPage?.Index ?? -1) + 1);
+        return CurrentPage is null ? Task.CompletedTask : LoadPage(CurrentSpread.NextIndex);
     }
 
     private Task Previous()
     {
-        return CurrentPage is null ? Task.CompletedTask : LoadPage(CurrentPage.Index - 1);
+        return CurrentPage is null
+            ? Task.CompletedTask
+            : LoadPage(CurrentSpread.PreviousIndex(_twoPages));
     }
 
-    private Task LoadPage(ComicPageIndex page)
-    {
-        return LoadPageAsync(() => _navigator.LoadAsync(page, DisplayPageAsync));
-    }
-
-    private Task LoadPage(int pageIndex)
-    {
-        return LoadPageAsync(() => _navigator.LoadAsync(pageIndex, DisplayPageAsync));
-    }
-
-    private async Task LoadPageAsync(Func<Task> loadPage)
+    private async Task LoadPage(int pageIndex)
     {
         try
         {
-            await loadPage();
-            await InvokeAsync(StateHasChanged);
+            await _navigator.LoadAsync(pageIndex, _twoPages, DisplayPagesAsync);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Unable to load comic page.");
             _loadError = $"Unable to load this page: {ex.Message}";
-            await InvokeAsync(StateHasChanged);
         }
+        await InvokeAsync(StateHasChanged);
     }
 
     private Task ReadFile(InputFileChangeEventArgs eventArgs)
@@ -321,15 +347,15 @@ public partial class Index : IAsyncDisposable
                 : Task.CompletedTask;
     }
 
-    private async Task<bool> DisplayPageAsync(ComicReaderPage page, Func<bool> isCurrentRequest)
+    private async Task<bool> DisplayPagesAsync(
+        ComicReaderPage page,
+        ComicReaderPage? facing,
+        Func<bool> isCurrentRequest
+    )
     {
         var objectUrls = _objectUrls
             ?? throw new InvalidOperationException("The browser image loader is not ready.");
-        var displayed = await objectUrls.ReplaceAsync(
-            page.Bytes,
-            page.ContentType,
-            isCurrentRequest
-        );
+        var displayed = await objectUrls.ReplaceAsync(page, facing, isCurrentRequest);
         if (displayed && isCurrentRequest())
         {
             _loadError = null;
@@ -342,8 +368,8 @@ public partial class Index : IAsyncDisposable
     {
         _viewerMode = false;
         var replacement = _navigator.ReplaceReaderAsync(reader);
-        var revoke = _objectUrls?.RevokeAsync() ?? Task.CompletedTask;
-        await Task.WhenAll(replacement, revoke);
+        _objectUrls?.Clear();
+        await replacement;
     }
 
     private bool IsCurrentOpen(long request) => !_disposed && request == _comicOpenRequest;
@@ -468,7 +494,7 @@ public partial class Index : IAsyncDisposable
         return ShowDialogAsync(_aboutDialog);
     }
 
-    private async Task PageClicked(ComicPageIndex page)
+    private async Task PageClicked(int page)
     {
         await _readerUi!.InvokeBrowserVoidAsync("closeDialog", _pagesDialog);
         await LoadPage(page);
@@ -490,6 +516,21 @@ public partial class Index : IAsyncDisposable
     private void FitPage() => _fitWidth = false;
 
     private void FitWidth() => _fitWidth = true;
+
+    private Task ShowSinglePage() => SetPageLayoutAsync(twoPages: false);
+
+    private Task ShowTwoPages() => SetPageLayoutAsync(twoPages: true);
+
+    private Task SetPageLayoutAsync(bool twoPages)
+    {
+        if (_twoPages == twoPages || CurrentPage is not { } page)
+        {
+            return Task.CompletedTask;
+        }
+
+        _twoPages = twoPages;
+        return LoadPage(page.Index);
+    }
 
     [JSInvokable]
     public Task ToggleViewerControls()

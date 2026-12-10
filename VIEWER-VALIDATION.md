@@ -73,6 +73,23 @@ The Pages dialog could be scrolled and closed at every size. A tap hid the
 viewer controls in Split View, and a second tap restored them. Reopening the
 library comic and reloading its link both restored page 12.
 
+## Optional two-page spreads
+
+The viewer menu's **Single page / Two pages** choice was tested on a direct CBZ
+and an imported CBR in desktop WebKit and Chromium. Checks covered the cover
+and unpaired final page, forward and backward turns, page-list jumps, retaining
+the selected page when toggling layouts, and bookmarking. Both fit modes
+preserved image proportions across the narrow and wide viewport sequence
+without re-requesting pages.
+
+Safari 27.2 on the iPhone Duo simulator also passed with the imported CBR.
+Pages 12–13 stayed side by side when the inner screen was flat or half-folded
+to 128°. Switching to Single page showed page 12; switching back restored
+12–13. Rotation and refolding retained the selected layout and image objects.
+At the 951 × 537 CSS-pixel inner landscape viewport, Fit page displayed each
+test image at about 303 × 455 px; Fit width displayed each at about 474 × 710 px
+and allowed vertical scrolling.
+
 ## Physical Duo checks still to run
 
 On a physical Duo, record the Safari/iOS version, exact archive size in bytes,
