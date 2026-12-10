@@ -41,11 +41,39 @@ CBZ. Both archive containers stored the PNGs without further compression.
 - Desktop Chromium also passed the typical CBZ/CBR flows and the page-12 resize,
   reopen, and reload checks. All nine .NET tests passed.
 
-## Duo checks still to run
+## iPhone Duo simulator
 
-No Duo simulator or physical device was available. Browser viewport resizing
-does not test Safari's moving browser chrome, folding, Split View, Files, or
-physical touch and pinch gestures.
+Xcode 27.2's standard iOS 27.2 runtime (`24B8117`) cannot create an iPhone
+Duo. Install the Duo-specific build and select its distinct runtime identifier:
+
+```sh
+xcodebuild -downloadPlatform iOS -buildVersion 24B91016s -architectureVariant arm64
+xcrun simctl create "ComicBlaze Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo \
+  com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4
+```
+
+Safari 27.2 on that simulator passed the sequence below with the published
+Release build served over HTTPS. The test supplied the same fixtures to the
+file input, using a direct CBZ and an OPFS-imported CBR. Split View used two
+Safari windows.
+
+| Sequence | Safari viewport (CSS px) |
+| --- | ---: |
+| Cover portrait | 382 × 580 |
+| Cover landscape | 594 × 368 |
+| Inner portrait | 669 × 819 |
+| Inner landscape | 951 × 537 |
+| Split View | 385 × 571 |
+| Exit Split View | 951 × 537 |
+| Fold back to cover portrait | 382 × 580 |
+
+Both comics stayed on page 12 throughout the sequence. The image element and
+its URL stayed the same, and the worker received no additional page requests.
+The Pages dialog could be scrolled and closed at every size. A tap hid the
+viewer controls in Split View, and a second tap restored them. Reopening the
+library comic and reloading its link both restored page 12.
+
+## Physical Duo checks still to run
 
 On a physical Duo, record the Safari/iOS version, exact archive size in bytes,
 page count and dimensions, and opening mode for each run. Time from confirming
