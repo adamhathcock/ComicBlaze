@@ -73,8 +73,22 @@ sequenceDiagram
 
 ## Development
 
-Install the .NET SDK selected by [`global.json`](global.json). From the
-repository root, run:
+Install the .NET SDK selected by [`global.json`](global.json). To run ComicBlaze
+through the Aspire Blazor Gateway, run these commands from the repository root:
+
+```sh
+dotnet dev-certs https --trust
+dotnet run --file apphost.cs
+```
+
+Open the Aspire dashboard at the URL printed in the terminal and follow the
+HTTPS link for `comicblaze`, or go directly to
+[https://localhost:7157/comicblaze/](https://localhost:7157/comicblaze/).
+The fixed HTTPS port keeps ComicBlaze's browser library available across
+AppHost restarts. To start, stop, or restart the app, use the `gateway`
+resource controls.
+
+To run ComicBlaze directly without Aspire:
 
 ```sh
 dotnet run --project ComicBlaze/ComicBlaze.csproj --no-launch-profile --urls http://localhost:5157

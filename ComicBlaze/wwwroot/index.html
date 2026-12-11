@@ -5,6 +5,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ComicBlaze</title>
+    <script>
+        // Aspire's dashboard links to the gateway mount without a trailing slash.
+        if (location.pathname === "/comicblaze") {
+            location.replace(`${location.pathname}/${location.search}${location.hash}`);
+        }
+    </script>
     <base href="./" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="css/comic-blaze.css" rel="stylesheet" />

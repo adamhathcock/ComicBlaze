@@ -170,7 +170,7 @@
         }
     }
 
-    private static string ViewerUrl(string comicId) => $"/viewer?comic={Uri.EscapeDataString(comicId)}";
+    private static string ViewerUrl(string comicId) => $"viewer?comic={Uri.EscapeDataString(comicId)}";
 
     private async Task LoadAsync()
     {

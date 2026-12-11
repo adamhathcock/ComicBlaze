@@ -5,6 +5,7 @@ bin/
 *.user
 *.nupkg
 .vs
+.aspire/
 tools
 .idea/
 
