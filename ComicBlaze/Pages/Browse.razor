@@ -20,7 +20,7 @@
         <label class="library-add comic-action">
             <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
             <span>Add comic</span>
-            <InputFile @key="_filePickerVersion" OnChange="ImportAsync" accept="@ArchiveFileTypes"
+            <InputFile @key="_filePickerVersion" OnChange="ImportAsync"
                        disabled="@Busy" aria-label="Add comic" />
         </label>
     </div>
@@ -123,9 +123,6 @@
 </MudContainer>
 
 @code {
-    private const string ArchiveFileTypes =
-        ".cb7,.cbr,.cbt,.cbz,.7z,.rar,.tar,.gz,.tgz,.zip,.bz2,.xz,.lz,.zst";
-
     private readonly List<StoredComicInfo> _comics = [];
     private readonly CancellationTokenSource _lifetime = new();
     private bool _loading = true;
