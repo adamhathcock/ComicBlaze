@@ -19,9 +19,9 @@
         </div>
         <label class="library-add comic-action">
             <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
-            <span>Add comic</span>
+            <span>Add comics</span>
             <InputFile @key="_filePickerVersion" OnChange="ImportAsync"
-                       disabled="@Busy" aria-label="Add comic" />
+                       multiple disabled="@Busy" aria-label="Add comics" />
         </label>
     </div>
 
@@ -36,7 +36,7 @@
     @if (_importFileName is not null)
     {
         <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4" role="status">
-            <MudText Typo="Typo.subtitle1" Class="comic-file-name">Adding @_importFileName</MudText>
+            <MudText Typo="Typo.subtitle1" Class="comic-file-name">Adding @_importFileName (@_importIndex of @_importCount)</MudText>
             <MudText Typo="Typo.body2">
                 @(_importProgress?.Stage ?? "Reading archive")
                 @if (_importProgress is { CompletedPages: > 0 } progress)
@@ -115,7 +115,7 @@
     {
         <MudPaper Outlined="true" Elevation="0" Class="pa-6">
             <MudText Typo="Typo.h6" HtmlTag="h2">Your library is empty</MudText>
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">Choose Add comic to import a CBZ, CBR, or another supported comic archive.</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Choose Add comics to import one or more CBZ, CBR, or other supported comic archives.</MudText>
         </MudPaper>
     }
 
@@ -128,6 +128,8 @@
     private bool _loading = true;
     private bool _deleting;
     private int _filePickerVersion;
+    private int _importIndex;
+    private int _importCount;
     private string? _error;
     private string? _notice;
     private string? _importFileName;
@@ -197,17 +199,59 @@
 
     private async Task ImportAsync(InputFileChangeEventArgs args)
     {
-        if (Busy || args.FileCount != 1)
+        if (Busy || args.FileCount == 0)
         {
             return;
         }
 
         var cancellationToken = _lifetime.Token;
-        var file = args.File;
-        _importFileName = file.Name;
-        _importProgress = null;
+        var failures = new List<string>();
+        _importCount = args.FileCount;
+        _importIndex = 0;
         _error = null;
         _notice = null;
+        try
+        {
+            // Keep the same input alive and only load one archive into memory at a time.
+            foreach (var file in args.GetMultipleFiles(args.FileCount))
+            {
+                _importIndex++;
+                _importFileName = file.Name;
+                _importProgress = null;
+                if (_importIndex > 1)
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+                var error = await ImportFileAsync(file, cancellationToken);
+                if (error is not null)
+                {
+                    failures.Add($"{file.Name}: {error}");
+                }
+            }
+
+            var added = _importCount - failures.Count;
+            if (added > 0)
+            {
+                _notice = added == 1 ? $"Added {_comics[0].Name} to the library." : $"Added {added} comics to the library.";
+            }
+            if (failures.Count > 0)
+            {
+                _error = string.Join(" ", failures);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _importFileName = null;
+            _importProgress = null;
+            _filePickerVersion++;
+        }
+    }
+
+    private async Task<string?> ImportFileAsync(IBrowserFile file, CancellationToken cancellationToken)
+    {
         try
         {
             var comic = await StoredComicFileLoader.ImportAsync(
@@ -223,28 +267,23 @@
                 cancellationToken
             );
             _comics.Insert(0, comic);
-            _notice = $"Added {comic.Name} to the library.";
+            return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            throw;
         }
         catch (ComicLibraryStorageException ex)
         {
             Logger.LogWarning(ex, "Unable to import {FileName} to the library.", file.Name);
-            _error = ex.IsQuotaExceeded
+            return ex.IsQuotaExceeded
                 ? "There isn’t enough browser storage to add this comic."
                 : "This browser’s library storage is unavailable.";
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Unable to import archive {FileName}.", file.Name);
-            _error = "Unable to add this archive. Choose a supported comic archive that contains images.";
-        }
-        finally
-        {
-            _importFileName = null;
-            _importProgress = null;
-            _filePickerVersion++;
+            return "Unable to add this archive. Choose a supported comic archive that contains images.";
         }
     }
 

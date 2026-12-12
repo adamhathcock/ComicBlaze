@@ -3,8 +3,9 @@
 A CBR/CBZ viewer using Blazor WebAssembly. Archive processing runs in a
 dedicated Web Worker.
 
-Choose **Add comic** in the Library to import a local archive. When it appears
-in the Library, choose **Read** to open the viewer. The viewer restores your
+Choose **Add comics** in the Library to select one or more local archives.
+ComicBlaze imports them one at a time and reports any failures by filename.
+Choose **Read** to open a comic. The viewer restores your
 last page when you reopen the comic.
 
 SharpCompress 0.50.3 extracts images in the browser. Imports support forward-only
@@ -49,7 +50,7 @@ sequenceDiagram
     participant OPFS as Origin Private File System
 
     rect rgb(246, 239, 234)
-        Note over UI,OPFS: Add comic in the Library
+        Note over UI,OPFS: Add comics in the Library
         UI->>Worker: BeginImport (archive bytes)
         Worker->>OPFS: Reserve a folder named after the archive
         Worker-->>UI: Import ID
