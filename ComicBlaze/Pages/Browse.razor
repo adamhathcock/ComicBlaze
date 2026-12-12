@@ -92,8 +92,16 @@
                             <div class="library-comic-info">
                                 <ComicCover Comic="comic" />
                                 <div>
-                                    <h3 class="comic-file-name">@comic.Name</h3>
+                                    <h3 class="comic-file-name">@comic.DisplayName</h3>
+                                    @if (comic.Metadata is { } metadata && MetadataSummary(metadata) is { Length: > 0 } summary)
+                                    {
+                                        <p class="comic-file-name">@summary</p>
+                                    }
                                     <p class="eva-readout">
+                                        @if (comic.IsLikelyStandaloneCover)
+                                        {
+                                            <span>Likely standalone cover · </span>
+                                        }
                                         @comic.ExtractedPageCount @(comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(comic.ArchiveBytes)
                                         · Added @FormatStoredAt(comic.StoredAt)
                                     </p>
@@ -110,7 +118,7 @@
                                 }
                                 <button type="button" class="comic-action" disabled="@Busy"
                                         aria-expanded="@(_selectedComicId == comic.Id ? "true" : "false")"
-                                        @onclick="@(() => ToggleFiles(comic))">Files</button>
+                                        @onclick="@(() => ToggleDetails(comic))">Details</button>
                                 <button type="button" class="comic-action" data-variant="danger" disabled="@Busy"
                                         @onclick="@(() => _comicToDelete = comic)">Delete</button>
                             </div>
@@ -130,6 +138,26 @@
                         @if (_selectedComicId == comic.Id)
                         {
                             <div class="library-detail">
+                                <p class="comic-file-name">@comic.Name</p>
+                                @if (comic.Metadata is { } details)
+                                {
+                                    <table class="eva-table">
+                                        <thead>
+                                            <tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr><td>Pages</td><td>@comic.ExtractedPageCount</td><td>Archive</td></tr>
+                                            @foreach (var field in details.Fields)
+                                            {
+                                                <tr>
+                                                    <td>@(field.Key == "PageCount" ? "Declared pages" : field.Key)</td>
+                                                    <td class="comic-file-name">@field.Value</td>
+                                                    <td>@(details.EmbeddedFields.Contains(field.Key) ? "ComicInfo.xml" : "Filename")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
                                 <table class="eva-table">
                                     <thead>
                                         <tr><th scope="col">Stored file</th><th scope="col">Type</th></tr>
@@ -233,8 +261,8 @@
     private void SortComics(LibrarySort order) =>
         _comics.Sort((left, right) => order switch
         {
-            LibrarySort.NameAscending => NaturalStringComparer.Instance.Compare(left.Name, right.Name),
-            LibrarySort.NameDescending => NaturalStringComparer.Instance.Compare(right.Name, left.Name),
+            LibrarySort.NameAscending => NaturalStringComparer.Instance.Compare(left.DisplayName, right.DisplayName),
+            LibrarySort.NameDescending => NaturalStringComparer.Instance.Compare(right.DisplayName, left.DisplayName),
             LibrarySort.Oldest => string.CompareOrdinal(left.StoredAt, right.StoredAt),
             _ => string.CompareOrdinal(right.StoredAt, left.StoredAt)
         });
@@ -388,7 +416,11 @@
         }
     }
 
-    private void ToggleFiles(StoredComicInfo comic) =>
+    private static string MetadataSummary(ComicMetadata metadata) =>
+        string.Join(" · ", new[] { "Writer", "Publisher", "Edition", "Variant", "Format" }
+            .Where(metadata.Fields.ContainsKey).Select(key => metadata.Fields[key]));
+
+    private void ToggleDetails(StoredComicInfo comic) =>
         _selectedComicId = _selectedComicId == comic.Id ? null : comic.Id;
 
     private static string FormatBytes(long bytes)

@@ -90,7 +90,8 @@ internal static partial class ComicWorkerLibrary
             DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             result.Pages,
             result.Pages.Count,
-            result.PageFileIndexes
+            result.PageFileIndexes,
+            ComicMetadataReader.Resolve(import.Name, result.EmbeddedFields)
         );
         var json = JsonSerializer.Serialize(
             manifest,
@@ -126,7 +127,7 @@ internal static partial class ComicWorkerLibrary
     {
         var manifest = await ReadManifestAsync(GetDirectoryName(id));
         return manifest?.Id == id
-            ? manifest
+            ? WithMetadata(manifest)
             : throw new InvalidDataException("This comic import is missing or incomplete.");
     }
 
@@ -150,7 +151,7 @@ internal static partial class ComicWorkerLibrary
             {
                 if (await ReadManifestAsync(directoryName) is { } manifest)
                 {
-                    comics.Add(manifest);
+                    comics.Add(WithMetadata(manifest));
                 }
             }
             catch (Exception error)
@@ -166,6 +167,15 @@ internal static partial class ComicWorkerLibrary
             .OrderByDescending(static comic => comic.StoredAt, StringComparer.Ordinal)
             .ToArray();
     }
+
+    // Earlier imports stored only the images and original filename.
+    private static StoredComicInfo WithMetadata(StoredComicInfo comic) =>
+        comic.Metadata is null
+            ? comic with
+            {
+                Metadata = ComicMetadataReader.Resolve(comic.Name),
+            }
+            : comic;
 
     public static async Task DeleteComicAsync(string id)
     {
