@@ -4,6 +4,7 @@
 @using System.Threading
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 @inject ComicStorageSettings StorageSettings
 @inject ComicOpfsStorage OpfsStorage
 @inject ILogger<Browse> Logger
@@ -20,7 +21,7 @@
         <label class="library-add comic-action">
             <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
             <span>Add comics</span>
-            <InputFile @key="_filePickerVersion" OnChange="ImportAsync"
+            <InputFile @ref="_picker" @key="_filePickerVersion" OnChange="ImportAsync"
                        multiple disabled="@Busy" aria-label="Add comics" />
         </label>
     </div>
@@ -128,6 +129,7 @@
     private bool _loading = true;
     private bool _deleting;
     private int _filePickerVersion;
+    private InputFile? _picker;
     private int _importIndex;
     private int _importCount;
     private string? _error;
@@ -143,6 +145,9 @@
 
     [SupplyParameterFromQuery(Name = "comic")]
     private string? LegacyComicId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "shared")]
+    private string? Shared { get; set; }
 
     protected override void OnParametersSet()
     {
@@ -163,6 +168,18 @@
                 await LoadAsync();
                 if (!cancellationToken.IsCancellationRequested)
                 {
+                    if (Shared is not null)
+                    {
+                        try
+                        {
+                            await JS.InvokeVoidAsync("importSharedComics", cancellationToken, _picker!.Element);
+                        }
+                        catch (JSException ex)
+                        {
+                            Logger.LogWarning(ex, "Unable to receive shared comics.");
+                            _error = "Unable to receive shared files. Choose Add comics to select them again.";
+                        }
+                    }
                     StateHasChanged();
                 }
             }

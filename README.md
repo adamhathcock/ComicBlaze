@@ -31,6 +31,9 @@ Share Sheet, create a shortcut in Apple's **Shortcuts** app:
 4. Share archives to **Save comics**. In the ComicBlaze Home Screen app, tap
    **Add comics**, browse to **Comics**, select the files together and tap **Open**.
 
+On platforms supporting Web Share Target, you can also share archives directly
+to the installed app.
+
 ## Browser threading
 
 Blazor handles file selection, navigation, and image display on the browser's

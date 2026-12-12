@@ -9,5 +9,18 @@
     "icons": [
         { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
         { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
-    ]
+    ],
+    "share_target": {
+        "action": "share",
+        "method": "POST",
+        "enctype": "multipart/form-data",
+        "params": {
+            "files": [{
+                "name": "comics",
+                "accept": [".cbz", ".cbr", ".cb7", ".zip", ".rar", ".7z",
+                    "application/vnd.comicbook+zip", "application/vnd.comicbook-rar",
+                    "application/zip", "application/vnd.rar", "application/x-7z-compressed"]
+            }]
+        }
+    }
 }

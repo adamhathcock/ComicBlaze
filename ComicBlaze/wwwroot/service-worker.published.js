@@ -1,4 +1,4 @@
-importScripts("service-worker-assets.js");
+importScripts("js/share-target.js", "service-worker-assets.js");
 
 const prefix = `comicblaze:${self.registration.scope}:shell:`;
 const cacheName = prefix + self.assetsManifest.version;

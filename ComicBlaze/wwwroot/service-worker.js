@@ -1,2 +1,2 @@
 // Keep development builds live.
-self.addEventListener("fetch", () => {});
+importScripts("js/share-target.js");
