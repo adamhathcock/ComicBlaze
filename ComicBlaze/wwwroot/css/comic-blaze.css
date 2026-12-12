@@ -211,7 +211,8 @@
     gap: 4px;
 }
 
-.comic-reader:not([data-fullscreen-supported]) .reader-fullscreen {
+.comic-reader:not([data-fullscreen-supported]) .reader-fullscreen,
+.comic-reader[data-fullscreen-supported] .reader-hide-controls {
     display: none;
 }
 
@@ -247,6 +248,7 @@
 }
 
 .reader-pages {
+    touch-action: pan-y pinch-zoom;
     display: flex;
     flex: 1;
     min-height: 0;

@@ -19,6 +19,11 @@ Open ComicBlaze in Safari. The app loads online on iOS; imported comics and
 reading progress stay in local browser storage. A previous Home Screen app
 may have a separate library.
 
+Swipe left or tap the right side to go forward. Swipe right or tap the left
+side to go back. Tap the center to hide or show the reader controls.
+Where browser fullscreen isn't available, **More actions → Hide controls**
+hides the reader toolbar. Safari controls its own browser bars.
+
 iOS doesn't list web apps as file share targets. To collect comics from the
 Share Sheet, create a shortcut in Apple's **Shortcuts** app:
 
