@@ -13,8 +13,17 @@
     </script>
     <base href="./" />
     <meta name="theme-color" content="#9B361E" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="manifest" href="manifest.webmanifest" />
+    <script>
+        // iPadOS can identify itself as a Mac in desktop browsing mode.
+        const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+            || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (!isIOS) {
+            const manifest = document.createElement("link");
+            manifest.rel = "manifest";
+            manifest.href = "manifest.webmanifest";
+            document.head.append(manifest);
+        }
+    </script>
     <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="icon" href="icon-192.png" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
@@ -29,7 +38,16 @@
     <script src="js/share-target.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>
-        if ("serviceWorker" in navigator) {
+        if ("serviceWorker" in navigator && isIOS) {
+            // Retire previous installs without touching the OPFS library or bookmarks.
+            navigator.serviceWorker.getRegistration(document.baseURI).then(async registration => {
+                if (registration?.scope !== document.baseURI) return;
+                await registration.unregister();
+                const prefix = `comicblaze:${registration.scope}:shell:`;
+                await Promise.all((await caches.keys()).filter(key => key.startsWith(prefix))
+                    .map(key => caches.delete(key)));
+            }).catch(console.warn);
+        } else if ("serviceWorker" in navigator) {
             navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" })
                 .catch(error => console.error("ComicBlaze service worker registration failed", error));
         }

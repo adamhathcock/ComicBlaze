@@ -13,12 +13,11 @@ formats and extract solid RAR/7z archives sequentially.
 
 This is very much a toy project for Blazor WASM learning.
 
-## Install on iPhone or iPad
+## Reading on iPhone or iPad
 
-Open the published HTTPS site in Safari, tap **Share → Add to Home Screen**,
-enable **Open as Web App** if shown, and tap **Add**. Launch ComicBlaze from
-its icon while online the first time so it can cache the app for offline use.
-Import from the Home Screen app because Safari can have a separate library.
+Open ComicBlaze in Safari. The app loads online on iOS; imported comics and
+reading progress stay in local browser storage. A previous Home Screen app
+may have a separate library.
 
 iOS doesn't list web apps as file share targets. To collect comics from the
 Share Sheet, create a shortcut in Apple's **Shortcuts** app:
@@ -28,7 +27,7 @@ Share Sheet, create a shortcut in Apple's **Shortcuts** app:
    type to **Files**.
 3. Add **Save File** with **Shortcut Input**, turn off **Ask Where to Save**,
    and select the **Comics** folder.
-4. Share archives to **Save comics**. In the ComicBlaze Home Screen app, tap
+4. Share archives to **Save comics**. In ComicBlaze in Safari, tap
    **Add comics**, browse to **Comics**, select the files together and tap **Open**.
 
 On platforms supporting Web Share Target, you can also share archives directly
