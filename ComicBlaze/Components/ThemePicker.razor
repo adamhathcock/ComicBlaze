@@ -1,0 +1,47 @@
+@inject IJSRuntime JS
+@inject ILogger<ThemePicker> Logger
+
+<label class="theme-picker">
+    <span>Theme</span>
+    <select disabled="@(!_ready)" @bind:get="_theme" @bind:set="SelectThemeAsync">
+        <option value="eva">EVA</option>
+        <option value="classic">Classic</option>
+    </select>
+</label>
+
+@code {
+    private string _theme = "eva";
+    private bool _ready;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _theme = await JS.InvokeAsync<string>("comicBlazeTheme.get");
+            _ready = true;
+            StateHasChanged();
+        }
+        catch (JSException exception)
+        {
+            Logger.LogWarning(exception, "Unable to initialize the theme picker.");
+        }
+    }
+
+    private async Task SelectThemeAsync(string theme)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("comicBlazeTheme.set", theme);
+            _theme = theme;
+        }
+        catch (JSException exception)
+        {
+            Logger.LogWarning(exception, "Unable to change the theme.");
+        }
+    }
+}

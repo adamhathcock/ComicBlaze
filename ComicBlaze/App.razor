@@ -1,6 +1,3 @@
-<MudThemeProvider @ref="_themeProvider" Theme="_theme" @bind-IsDarkMode="_darkMode" />
-<MudPopoverProvider />
-
 <Router AppAssembly="@typeof(Program).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
@@ -8,45 +5,13 @@
     </Found>
     <NotFound>
         <LayoutView Layout="@typeof(MainLayout)">
-            <MudContainer Class="pa-6">
-                <MudAlert Severity="Severity.Warning">That page does not exist.</MudAlert>
-            </MudContainer>
+            <AppHeader />
+            <main class="app-content">
+                <div class="eva-alert" data-tone="alert">
+                    <h1>Page not found</h1>
+                    <p>That page does not exist.</p>
+                </div>
+            </main>
         </LayoutView>
     </NotFound>
 </Router>
-
-@code {
-    private readonly MudTheme _theme = new()
-    {
-        PaletteLight = new PaletteLight
-        {
-            Primary = "#9B361E",
-            PrimaryContrastText = "#FFFFFF",
-            Background = "#F8F6F3",
-            AppbarBackground = "#FFFFFF",
-            AppbarText = "#2A211D",
-        },
-        PaletteDark = new PaletteDark
-        {
-            Primary = "#FFB59D",
-            PrimaryContrastText = "#51200E",
-            Background = "#191615",
-            Surface = "#24201E",
-            AppbarBackground = "#24201E",
-            AppbarText = "#F3EAE4",
-        },
-        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "8px" },
-    };
-
-    private MudThemeProvider _themeProvider = default!;
-    private bool _darkMode;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            _darkMode = await _themeProvider.GetSystemDarkModeAsync();
-            StateHasChanged();
-        }
-    }
-}

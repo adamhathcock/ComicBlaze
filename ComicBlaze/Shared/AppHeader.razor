@@ -1,11 +1,16 @@
-<MudAppBar Elevation="0" Fixed="false" Class="comic-app-bar">
-    <a class="comic-brand" href="./">
-        <MudIcon Icon="@Icons.Material.Filled.AutoStories" aria-hidden="true" />
-        <span>ComicBlaze</span>
-    </a>
-    <MudSpacer />
-    <nav class="comic-app-nav" aria-label="Main navigation">
-        <NavLink class="comic-action" href="./" Match="NavLinkMatch.All">Library</NavLink>
-        <NavLink class="comic-action" href="debug">Debug</NavLink>
-    </nav>
-</MudAppBar>
+<header class="comic-app-bar">
+    <div class="app-bar-inner">
+        <a class="comic-brand" href="./">
+            <span class="comic-brand-mark" aria-hidden="true"></span>
+            <svg class="comic-brand-book" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 6C9.5 4 6 4 3 5v13c3-1 6.5-1 9 1 2.5-2 6-2 9-1V5c-3-1-6.5-1-9 1Zm0 0v13" />
+            </svg>
+            <span>ComicBlaze</span>
+        </a>
+        <ThemePicker />
+        <nav class="comic-app-nav" aria-label="Main navigation">
+            <NavLink class="comic-action" href="./" Match="NavLinkMatch.All">Library</NavLink>
+            <NavLink class="comic-action" href="debug">Debug</NavLink>
+        </nav>
+    </div>
+</header>

@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using MudBlazor.Services;
 
 namespace ComicBlaze
 {
@@ -19,7 +18,6 @@ namespace ComicBlaze
             builder.RootComponents.Add<HeadOutlet>("head::after");
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
-            builder.Services.AddMudServices();
             builder.Services.AddScoped<ComicStorageSettings>();
             builder.Services.AddScoped<ComicOpfsStorage>();
 
