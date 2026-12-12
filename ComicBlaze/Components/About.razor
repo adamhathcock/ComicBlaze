@@ -2,27 +2,27 @@
     private readonly RuntimeInfo _runtimeInfo = RuntimeInfo.GetInfo();
 }
 
-<MudSimpleTable Dense="true">
+<table class="eva-table">
     <tbody>
         <tr>
-            <th>Version</th>
+            <th scope="row">Version</th>
             <td>@_runtimeInfo.Version</td>
         </tr>
         <tr>
-            <th>Framework</th>
+            <th scope="row">Framework</th>
             <td>@_runtimeInfo.Framework</td>
         </tr>
         <tr>
-            <th>Framework Description</th>
+            <th scope="row">Framework Description</th>
             <td>@_runtimeInfo.FrameworkDescription</td>
         </tr>
         <tr>
-            <th>Runtime Identifier</th>
+            <th scope="row">Runtime Identifier</th>
             <td>@_runtimeInfo.RuntimeIdentifier</td>
         </tr>
         <tr>
-            <th>OS Description</th>
+            <th scope="row">OS Description</th>
             <td>@_runtimeInfo.OSDescription</td>
         </tr>
     </tbody>
-</MudSimpleTable>
+</table>

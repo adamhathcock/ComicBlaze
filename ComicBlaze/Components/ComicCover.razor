@@ -8,7 +8,9 @@
     <canvas @ref="_canvas" width="144" height="216" hidden="@(!_loaded)"></canvas>
     @if (!_loaded)
     {
-        <MudIcon Icon="@Icons.Material.Filled.MenuBook" />
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+        </svg>
     }
 </comic-cover>
 

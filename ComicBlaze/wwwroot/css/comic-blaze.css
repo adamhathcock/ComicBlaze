@@ -1,53 +1,374 @@
-.mud-appbar.comic-app-bar {
-    position: sticky;
-    top: 0;
-    border-bottom: 1px solid var(--mud-palette-divider);
+@font-face {
+    font-family: "League Gothic";
+    src: url("../fonts/league-gothic.woff2") format("woff2");
+    font-display: swap;
 }
 
-.comic-brand,
-.comic-app-nav,
-.library-actions {
+@font-face {
+    font-family: "Share Tech Mono";
+    src: url("../fonts/share-tech-mono.woff2") format("woff2");
+    font-display: swap;
+}
+
+/* Original palette from https://www.ff.bio/ui/evangelion/docs/theming */
+:root {
+    color-scheme: dark;
+    --eva-bg: #060405;
+    --eva-surface: #0b0607;
+    --eva-surface-raised: #12090a;
+    --eva-accent: #f08724;
+    --eva-border: #f0872480;
+    --eva-border-soft: #f087243d;
+    --eva-ink: #f4e8dc;
+    --eva-muted: #f4e8dcaa;
+    --eva-nominal: #5ee39b;
+    --eva-alert: #ff725c;
+    --eva-glow: 0 0 12px #f087246b;
+    --eva-mono: "Share Tech Mono", ui-monospace, monospace;
+    --eva-display: "League Gothic", "Arial Narrow", sans-serif;
+    --content-width: 72rem;
+    --gutter: clamp(12px, 4vw, 40px);
+    font: 100% / 1.5 system-ui, sans-serif;
+    background: var(--eva-bg);
+    color: var(--eva-ink);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+body, h1, h2, h3, p {
+    margin: 0;
+}
+
+button, select {
+    font: inherit;
+}
+
+a {
+    color: var(--eva-accent);
+}
+
+:is(a, button, input, select, summary):focus-visible {
+    outline: 2px solid var(--eva-ink);
+    outline-offset: 3px;
+}
+
+.comic-app-bar {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    border-bottom: 1px solid var(--eva-border);
+    background: var(--eva-bg);
+}
+
+.app-bar-inner, .app-content {
+    width: min(100%, var(--content-width));
+    margin-inline: auto;
+    padding-inline: var(--gutter);
+}
+
+.app-bar-inner, .comic-brand, .comic-app-nav, .library-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+}
+
+.app-bar-inner {
+    justify-content: space-between;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+    padding-block: 8px;
 }
 
 .comic-brand {
+    gap: 10px;
     min-height: 44px;
-    font-weight: 700;
-    color: inherit;
+    font: 2rem / 1 var(--eva-display);
+    text-transform: uppercase;
+    text-decoration: none;
 }
 
-.comic-brand .mud-icon-root {
-    color: var(--mud-palette-primary);
+.comic-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    aspect-ratio: 1;
+    margin-inline: 3px;
+    border: 1px solid currentColor;
+    transform: rotate(45deg);
 }
 
-.comic-action {
-    min-height: 44px;
+.comic-brand-mark::after {
+    width: 8px;
+    aspect-ratio: 1;
+    background: currentColor;
+    box-shadow: var(--eva-glow);
+    content: "";
 }
 
-.comic-app-nav .comic-action {
-    display: inline-flex;
+.comic-brand-book {
+    display: none;
+}
+
+.comic-app-nav, .library-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.app-bar-inner > .theme-picker {
+    margin-inline-start: auto;
+}
+
+.theme-picker {
+    display: flex;
     align-items: center;
-    padding-inline: 8px;
-    border-radius: var(--mud-default-borderradius);
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--eva-accent);
+    font: 1rem / 1.2 var(--eva-mono);
+    text-transform: uppercase;
+}
+
+.theme-picker select {
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid var(--eva-border);
+    border-radius: 0;
+    background: var(--eva-surface);
     color: inherit;
+    font: inherit;
+    cursor: pointer;
 }
 
-.comic-app-nav .comic-action:hover,
-.comic-app-nav .comic-action.active {
-    background-color: var(--mud-palette-action-default-hover);
+@media (max-width: 36rem) {
+    .app-bar-inner .comic-app-nav {
+        flex-basis: 100%;
+    }
 }
 
-.comic-app-nav .comic-action.active {
-    font-weight: 600;
-}
-
-.library-content {
+.app-content {
+    display: grid;
+    align-content: start;
+    justify-items: stretch;
+    gap: 16px;
     padding-block: clamp(20px, 4vw, 48px);
 }
 
-.library-heading,
+.app-content > .comic-action {
+    justify-self: start;
+}
+
+.eva-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: clamp(16px, 4vw, 40px);
+    border: 1px solid var(--eva-border);
+    border-top: 4px solid var(--eva-accent);
+    background:
+        linear-gradient(90deg, var(--eva-surface-raised) 45%, transparent),
+        repeating-linear-gradient(135deg, #f0872414 0 1px, transparent 1px 12px),
+        var(--eva-surface-raised);
+}
+
+.eva-heading h1 {
+    margin-block: 8px;
+    color: var(--eva-accent);
+    font: clamp(3.25rem, 9vw, 6rem) / .95 var(--eva-display);
+    text-transform: uppercase;
+    text-shadow: 0 0 24px #f0872440;
+}
+
+.eva-kicker, .eva-panel-title, .eva-readout, .eva-field label {
+    font: 1rem / 1.3 var(--eva-mono);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+}
+
+.eva-kicker {
+    color: var(--eva-accent);
+}
+
+.eva-kicker [lang="ja"] {
+    margin-inline-start: .5em;
+    padding-inline-start: .75em;
+    border-inline-start: 1px solid var(--eva-border);
+    font-family: system-ui, sans-serif;
+}
+
+.app-loading {
+    padding: var(--gutter);
+}
+
+.eva-muted, .eva-readout {
+    color: var(--eva-muted);
+}
+
+.eva-readout {
+    overflow-wrap: anywhere;
+    letter-spacing: .04em;
+}
+
+.eva-panel {
+    min-width: 0;
+    border: 1px solid var(--eva-border);
+    background: var(--eva-surface);
+}
+
+.eva-panel-title {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--eva-border-soft);
+    background: #f0872414;
+    color: var(--eva-accent);
+}
+
+.eva-panel-title h2 {
+    font: inherit;
+}
+
+.eva-panel-body {
+    padding: 16px;
+}
+
+.eva-panel-body > * + *, .library-detail > * + * {
+    margin-block-start: 10px;
+}
+
+.eva-alert {
+    --alert-tone: var(--eva-accent);
+    padding: 12px 16px;
+    border: 1px solid var(--alert-tone);
+    border-inline-start-width: 4px;
+    background: var(--eva-surface-raised);
+    color: var(--alert-tone);
+    overflow-wrap: anywhere;
+}
+
+.eva-alert[data-tone="alert"] {
+    --alert-tone: var(--eva-alert);
+}
+
+.eva-alert[data-tone="nominal"] {
+    --alert-tone: var(--eva-nominal);
+}
+
+.comic-action, .reader-action {
+    --action-ink: var(--eva-accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--eva-border);
+    border-radius: 0;
+    background: var(--eva-surface);
+    color: var(--action-ink);
+    font: 1rem / 1.2 var(--eva-mono);
+    letter-spacing: .04em;
+    text-align: center;
+    text-transform: uppercase;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.comic-action[data-variant="primary"] {
+    background: var(--action-ink);
+    color: var(--eva-bg);
+}
+
+.comic-action[data-variant="danger"] {
+    --action-ink: var(--eva-alert);
+    border-color: #ff725c80;
+}
+
+.comic-action:not(:disabled, :has(:disabled)):hover,
+.comic-app-nav .active, .comic-app-nav .active:hover,
+.reader-action:not(:disabled):hover,
+.reader-action[aria-pressed="true"], .reader-action[aria-current="page"] {
+    border-color: var(--action-ink);
+    background: var(--action-ink);
+    color: var(--eva-bg);
+}
+
+.comic-action[data-variant="primary"]:not(:disabled, :has(:disabled)):hover,
+.comic-app-nav .active, .reader-page-status {
+    box-shadow: var(--eva-glow);
+}
+
+.comic-action:disabled, .comic-action:has(:disabled), .reader-action:disabled {
+    border-color: var(--eva-border-soft);
+    background: var(--eva-surface);
+    color: var(--eva-muted);
+    opacity: .65;
+    cursor: default;
+}
+
+.library-add {
+    position: relative;
+}
+
+.library-add input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: inherit;
+}
+
+.library-add:focus-within {
+    outline: 2px solid var(--eva-ink);
+    outline-offset: 3px;
+}
+
+.eva-progress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 12px;
+    border: 1px solid var(--eva-border);
+    border-radius: 0;
+    background: var(--eva-surface-raised);
+    color: var(--eva-accent);
+}
+
+.eva-progress::-webkit-progress-bar {
+    background: transparent;
+}
+
+.eva-progress::-webkit-progress-value {
+    background: repeating-linear-gradient(90deg, var(--eva-accent) 0 7px, var(--eva-bg) 7px 9px);
+}
+
+.eva-progress::-moz-progress-bar {
+    background: repeating-linear-gradient(90deg, var(--eva-accent) 0 7px, var(--eva-bg) 7px 9px);
+}
+
+.eva-progress:indeterminate {
+    background: repeating-linear-gradient(135deg, var(--eva-border) 0 6px, transparent 6px 12px);
+}
+
+.eva-progress:indeterminate::-moz-progress-bar {
+    background: transparent;
+}
+
+.library-list, .page-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.library-list > li + li {
+    border-top: 1px solid var(--eva-border-soft);
+}
+
 .library-comic {
     display: flex;
     align-items: center;
@@ -56,19 +377,16 @@
     gap: 12px 24px;
 }
 
-.library-heading {
-    margin-bottom: 24px;
+.eva-heading .library-actions {
+    align-items: end;
 }
 
-.library-sort {
-    width: min(100%, 250px);
-}
-
-.library-summary {
-    display: flex;
+.library-comic-info {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
     align-items: center;
     gap: 16px;
-    flex: 1 1 360px;
+    flex: 1 1 22rem;
     min-width: 0;
 }
 
@@ -76,73 +394,65 @@ comic-cover {
     display: grid;
     place-items: center;
     grid-template-columns: minmax(0, 1fr);
-    flex: 0 0 72px;
     height: 108px;
-    overflow: hidden;
-    border-radius: 4px;
-    background: var(--mud-palette-background);
-    color: var(--mud-palette-text-secondary);
+    background: var(--eva-surface);
+    color: var(--eva-muted);
 }
 
 comic-cover canvas {
     width: 100%;
 }
 
-.library-add {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding-inline: 16px;
-    border-radius: var(--mud-default-borderradius);
-    background-color: var(--mud-palette-primary);
-    color: var(--mud-palette-primary-text);
-    box-shadow: var(--mud-elevation-2);
-    font-weight: 600;
-}
-
-.library-add:hover:not(:has(:disabled)) {
-    background-color: var(--mud-palette-primary-darken);
-}
-
-.library-add:has(:focus-visible) {
-    outline: 2px solid var(--mud-palette-primary);
-    outline-offset: 2px;
-}
-
-.library-add:has(:disabled) {
-    background-color: var(--mud-palette-action-disabled-background);
-    color: var(--mud-palette-action-disabled);
-    box-shadow: none;
-}
-
-.library-add input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
-    cursor: pointer;
-}
-
-.library-add input:disabled {
-    cursor: default;
-}
-
-.library-actions {
-    flex-wrap: wrap;
-}
-
-.library-list {
-    display: grid;
-    gap: 12px;
-    list-style: none;
-    padding: 0;
+.library-comic-info h3, .library-empty h3 {
+    font-size: 1.2rem;
 }
 
 .library-detail {
     margin-top: 12px;
     padding-top: 12px;
-    border-top: 1px solid var(--mud-palette-divider);
+    border-top: 1px solid var(--eva-border-soft);
+}
+
+.library-empty {
+    padding: clamp(16px, 4vw, 32px);
+}
+
+.eva-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--eva-mono);
+    overflow-wrap: anywhere;
+}
+
+.eva-table th, .eva-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--eva-border-soft);
+    text-align: start;
+}
+
+.eva-table th {
+    color: var(--eva-accent);
+    font-weight: 400;
+}
+
+.eva-table thead th {
+    text-transform: uppercase;
+}
+
+.eva-field {
+    display: grid;
+    justify-items: start;
+}
+
+.eva-field select {
+    min-width: min(100%, 14rem);
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--eva-border);
+    border-radius: 0;
+    background-color: var(--eva-surface-raised);
+    color: var(--eva-accent);
+    font-family: var(--eva-mono);
 }
 
 .comic-reader {
@@ -150,65 +460,48 @@ comic-cover canvas {
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    background: #151515;
+    background: var(--eva-bg);
 }
 
-.reader-controls,
-.reader-actions {
+.reader-controls, .reader-actions {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    justify-content: center;
     gap: 4px;
 }
 
 .reader-controls {
+    position: relative;
     z-index: 1;
     order: 1;
-    justify-content: center;
-    padding: 4px 8px max(4px, env(safe-area-inset-bottom));
-    background: var(--mud-palette-surface);
-    color: var(--mud-palette-text-primary);
-    box-shadow: var(--mud-elevation-2);
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--eva-border);
+    background: var(--eva-surface-raised);
+}
+
+.reader-actions {
+    min-width: 0;
 }
 
 .reader-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-width: 44px;
-    min-height: 44px;
     padding-inline: 8px;
-    border-radius: var(--mud-default-borderradius);
-    color: inherit;
 }
 
-.reader-action:hover:not(:disabled) {
-    background-color: var(--mud-palette-action-default-hover);
+.reader-action svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
 }
 
-.reader-action:focus-visible,
-.comic-brand:focus-visible,
-.comic-app-nav .comic-action:focus-visible {
-    outline: 2px solid var(--mud-palette-primary);
-    outline-offset: -2px;
-}
-
-.reader-action:disabled {
-    color: var(--mud-palette-action-disabled);
-}
-
-.reader-action[aria-pressed="true"],
-.reader-action[aria-current="page"] {
-    background-color: var(--mud-palette-action-default-hover);
-    font-weight: 600;
-}
-
-.reader-menu {
-    position: relative;
+.reader-page-status {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .reader-menu > summary {
-    cursor: pointer;
     list-style: none;
 }
 
@@ -218,15 +511,18 @@ comic-cover canvas {
 
 .reader-menu-actions {
     position: absolute;
-    bottom: 100%;
-    inset-inline-end: 0;
-    min-width: max-content;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 4.5rem);
     display: grid;
-    padding: 4px;
-    border-radius: var(--mud-default-borderradius);
-    background: var(--mud-palette-surface);
-    box-shadow: var(--mud-elevation-6);
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--eva-border);
+    background: var(--eva-surface-raised);
+    box-shadow: var(--eva-glow);
     overflow: auto;
 }
 
@@ -234,8 +530,17 @@ comic-cover canvas {
     justify-content: start;
 }
 
+.reader-menu-actions .theme-picker {
+    padding-inline: 8px;
+}
+
+.reader-menu-actions .reader-action:focus-visible, .page-list .reader-action:focus-visible {
+    outline-offset: -3px;
+}
+
 .reader-layout-options {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
 }
 
@@ -259,11 +564,9 @@ comic-cover canvas {
     overflow: auto;
 }
 
-.reader-empty {
+.reader-content > .eva-alert, .reader-empty {
+    width: min(32rem, calc(100% - 24px));
     margin: auto;
-    padding: 16px;
-    text-align: center;
-    color: #eee;
 }
 
 .reader-loading {
@@ -319,15 +622,15 @@ comic-cover canvas {
 }
 
 .reader-dialog {
-    --dialog-width: 560px;
-    width: min(var(--dialog-width), calc(100% - 2rem));
-    max-height: calc(100dvh - 2rem);
+    width: min(720px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
     margin: auto;
     padding: 0;
-    border: 0;
-    border-radius: var(--mud-default-borderradius);
-    background-color: var(--mud-palette-surface);
-    color: var(--mud-palette-text-primary);
+    border: 1px solid var(--eva-border);
+    border-top: 4px solid var(--eva-accent);
+    background: var(--eva-surface);
+    color: var(--eva-ink);
+    box-shadow: var(--eva-glow);
 }
 
 .reader-dialog[open] {
@@ -337,7 +640,7 @@ comic-cover canvas {
 }
 
 .reader-dialog::backdrop {
-    background-color: var(--mud-palette-overlay-dark);
+    background: #060405cc;
 }
 
 .reader-dialog-header {
@@ -347,7 +650,8 @@ comic-cover canvas {
     justify-content: space-between;
     gap: 8px;
     padding: 8px 16px;
-    border-bottom: 1px solid var(--mud-palette-divider);
+    border-bottom: 1px solid var(--eva-border);
+    background: var(--eva-surface-raised);
 }
 
 .reader-dialog-body {
@@ -355,28 +659,27 @@ comic-cover canvas {
     overflow: auto;
     overscroll-behavior: contain;
     padding: 16px;
-    overflow-wrap: anywhere;
 }
 
-.pages-dialog {
-    --dialog-width: 720px;
-}
-
-.page-list {
-    list-style: none;
+.page-list li + li {
+    margin-top: 4px;
 }
 
 .page-list button {
     width: 100%;
     justify-content: start;
     align-items: baseline;
-    gap: 8px;
     padding-block: 10px;
     text-align: start;
+    text-transform: none;
 }
 
 .page-list button > :first-child {
     flex: none;
+}
+
+.page-list .comic-file-name {
+    min-width: 0;
 }
 
 .comic-file-name {

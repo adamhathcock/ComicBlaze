@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html lang="en" data-theme="eva">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#060405" />
     <title>ComicBlaze</title>
     <script>
         // Aspire's dashboard links to the gateway mount without a trailing slash.
@@ -12,7 +13,6 @@
         }
     </script>
     <base href="./" />
-    <meta name="theme-color" content="#9B361E" />
     <script>
         // iPadOS can identify itself as a Mac in desktop browsing mode.
         const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -26,15 +26,15 @@
     </script>
     <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="icon" href="icon-192.png" />
-    <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
+    <script src="js/theme.js"></script>
     <link href="css/comic-blaze.css" rel="stylesheet" />
+    <link href="css/classic.css" rel="stylesheet" />
 </head>
 
 <body>
     <div id="root">
-        <app>Loading Comic Blaze…</app>
+        <p class="eva-kicker app-loading" role="status">Loading ComicBlaze…</p>
     </div>
-    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="js/share-target.js"></script>
     <script type="module" src="js/comic-cover.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
