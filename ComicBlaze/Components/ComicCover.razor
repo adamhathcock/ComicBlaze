@@ -1,0 +1,51 @@
+@using System.Threading
+@implements IDisposable
+@inject ComicOpfsStorage Storage
+@inject IJSRuntime JS
+@inject ILogger<ComicCover> Logger
+
+<comic-cover @onload="LoadAsync" aria-hidden="true">
+    <canvas @ref="_canvas" width="144" height="216" hidden="@(!_loaded)"></canvas>
+    @if (!_loaded)
+    {
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+        </svg>
+    }
+</comic-cover>
+
+@code {
+    [Parameter, EditorRequired]
+    public StoredComicInfo Comic { get; set; } = default!;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private ElementReference _canvas;
+    private bool _loaded;
+
+    private async Task LoadAsync()
+    {
+        var token = _lifetime.Token;
+        try
+        {
+            await using var reader = new OpfsComicReader(Storage, Comic);
+            if (await reader.GetPageByIndex(0, token) is { } page)
+            {
+                await JS.InvokeVoidAsync("drawComicCover", token, _canvas, page.Bytes, page.ContentType);
+                _loaded = true;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Unable to load cover for {ComicId}.", Comic.Id);
+        }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

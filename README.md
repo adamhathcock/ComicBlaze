@@ -1,6 +1,6 @@
 # ComicBlaze
 
-[Open ComicBlaze](https://comicblaze.pages.dev/)
+[Open ComicBlaze](https://comicblaze.app/)
 
 A CBR/CBZ viewer using Blazor WebAssembly. Archive processing runs in a
 dedicated Web Worker.
@@ -9,6 +9,13 @@ Choose **Add comics** in the Library to select one or more local archives.
 ComicBlaze imports them one at a time and reports any failures by filename.
 Choose **Read** to open a comic. The viewer restores your
 last page when you reopen the comic.
+
+The Library uses `ComicInfo.xml` when present, filling gaps from the archive
+filename. **Details** shows the original filename, the source of each field,
+and the extracted files. The reader counts extracted images rather than the
+declared page count. Single-image archives are marked as likely standalone
+covers. Older imports use their filenames and stored images; reimport the
+original archive to read embedded metadata.
 
 SharpCompress 0.50.3 extracts images in the browser. Imports support forward-only
 formats and extract solid RAR/7z archives sequentially.

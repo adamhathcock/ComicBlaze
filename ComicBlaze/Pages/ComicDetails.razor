@@ -3,7 +3,7 @@
 @inject ComicOpfsStorage OpfsStorage
 @inject ILogger<ComicDetails> Logger
 
-<PageTitle>@(_comic?.Name ?? "Comic details") · ComicBlaze</PageTitle>
+<PageTitle>@(_comic?.DisplayName ?? "Comic details") · ComicBlaze</PageTitle>
 <AppHeader />
 
 <main class="app-content">
@@ -12,12 +12,39 @@
         <header class="eva-heading">
             <div>
                 <p class="eva-kicker">Comic details</p>
-                <h1 class="comic-file-name">@comic.Name</h1>
+                <h1 class="comic-file-name">@comic.DisplayName</h1>
+                @if (comic.DisplayName != comic.Name)
+                {
+                    <p class="comic-file-name">@comic.Name</p>
+                }
                 <ComicSummary Comic="comic" />
-                <p class="eva-muted">Added @FormatStoredAt(comic.StoredAt)</p>
             </div>
             <a class="comic-action" data-variant="primary" href="viewer?comic=@Uri.EscapeDataString(comic.Id)">Read</a>
         </header>
+        @if (comic.Metadata is { } details)
+        {
+            <section class="eva-panel" aria-labelledby="metadata-title">
+                <h2 class="eva-panel-title" id="metadata-title">Metadata</h2>
+                <div class="eva-panel-body">
+                    <table class="eva-table">
+                        <thead>
+                            <tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Pages</td><td>@comic.ExtractedPageCount</td><td>Archive</td></tr>
+                            @foreach (var field in details.Fields)
+                            {
+                                <tr>
+                                    <td>@(field.Key == "PageCount" ? "Declared pages" : field.Key)</td>
+                                    <td class="comic-file-name">@field.Value</td>
+                                    <td>@(details.EmbeddedFields.Contains(field.Key) ? "ComicInfo.xml" : "Filename")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
         <section class="eva-panel" aria-labelledby="files-title">
             <h2 class="eva-panel-title" id="files-title">Files</h2>
             <div class="eva-panel-body">
@@ -82,6 +109,4 @@
         }
     }
 
-    private static string FormatStoredAt(string storedAt) =>
-        DateTimeOffset.TryParse(storedAt, out var parsed) ? parsed.ToLocalTime().ToString("g") : storedAt;
 }

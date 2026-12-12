@@ -1,6 +1,6 @@
 ﻿@page "/viewer"
 
-<PageTitle>@(Reader is OpfsComicReader comic ? $"{comic.Manifest.Name} · ComicBlaze" : "Viewer · ComicBlaze")</PageTitle>
+<PageTitle>@(Reader is OpfsComicReader comic ? $"{comic.Manifest.DisplayName} · ComicBlaze" : "Viewer · ComicBlaze")</PageTitle>
 
 <main @ref="_readerElement" class="comic-reader" tabindex="-1" aria-label="Comic viewer">
     <header class="reader-controls @(CurrentPage is not null && !_showControls ? "controls-hidden" : null)">
