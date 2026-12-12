@@ -12,6 +12,11 @@
         }
     </script>
     <base href="./" />
+    <meta name="theme-color" content="#9B361E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="icon" href="icon-192.png" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link href="css/comic-blaze.css" rel="stylesheet" />
 </head>
@@ -22,6 +27,12 @@
     </div>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
+    <script>
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" })
+                .catch(error => console.error("ComicBlaze service worker registration failed", error));
+        }
+    </script>
 </body>
 
 </html>
