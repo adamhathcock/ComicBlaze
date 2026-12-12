@@ -1,12 +1,15 @@
 importScripts("js/share-target.js", "service-worker-assets.js");
 
 const prefix = `comicblaze:${self.registration.scope}:shell:`;
-const cacheName = prefix + self.assetsManifest.version;
+const cacheName = prefix + "v2:" + self.assetsManifest.version;
+// Cloudflare Pages redirects index.html to the scope root. Safari rejects
+// cached responses with a redirect history for navigation requests.
+const appRoot = self.registration.scope;
 const assets = self.assetsManifest.assets
     .filter(asset => /\.(js|css|wasm|dat|json|png|webmanifest|woff2?|html)$/.test(asset.url))
     .filter(asset => !asset.url.startsWith("service-worker"))
-    .map(asset => new Request(new URL(asset.url, self.registration.scope), {
-        integrity: asset.hash, cache: "reload"
+    .map(asset => new Request(new URL(asset.url === "index.html" ? "./" : asset.url, appRoot), {
+        integrity: asset.hash, cache: "reload", redirect: "error"
     }));
 
 self.addEventListener("install", event => {
@@ -23,7 +26,7 @@ self.addEventListener("fetch", event => {
     const request = event.request;
     if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
 
-    const key = request.mode === "navigate" ? new URL("index.html", self.registration.scope) : request;
+    const key = request.mode === "navigate" ? appRoot : request;
     event.respondWith(caches.match(key, { cacheName, ignoreSearch: true })
         .then(response => response || fetch(request)));
 });
