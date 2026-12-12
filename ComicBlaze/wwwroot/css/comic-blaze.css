@@ -377,9 +377,30 @@ a {
     gap: 12px 24px;
 }
 
+.eva-heading .library-actions {
+    align-items: end;
+}
+
 .library-comic-info {
-    flex: 1 1 16rem;
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    flex: 1 1 22rem;
     min-width: 0;
+}
+
+comic-cover {
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    height: 108px;
+    background: var(--eva-surface);
+    color: var(--eva-muted);
+}
+
+comic-cover canvas {
+    width: 100%;
 }
 
 .library-comic-info h3, .library-empty h3 {

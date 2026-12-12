@@ -1,6 +1,6 @@
 # ComicBlaze
 
-[Open ComicBlaze](https://comicblaze.pages.dev/)
+[Open ComicBlaze](https://comicblaze.app/)
 
 A CBR/CBZ viewer using Blazor WebAssembly. Archive processing runs in a
 dedicated Web Worker.
