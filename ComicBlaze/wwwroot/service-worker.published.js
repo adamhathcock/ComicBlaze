@@ -13,8 +13,19 @@ const assets = self.assetsManifest.assets
     }));
 
 self.addEventListener("install", event => {
-    event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+    event.waitUntil(installShell());
 });
+
+async function installShell() {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(assets);
+
+    // A tab stuck on Safari's error page can keep the broken worker alive.
+    // Only bypass the normal update lifecycle for that original cache layout.
+    const legacyCache = (await caches.keys()).some(key =>
+        key.startsWith(prefix) && !key.slice(prefix.length).includes(":"));
+    if (legacyCache) await self.skipWaiting();
+}
 
 self.addEventListener("activate", event => {
     event.waitUntil(caches.keys().then(keys => Promise.all(keys
