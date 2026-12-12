@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace ComicBlaze.Components;
 
@@ -9,8 +10,16 @@ public sealed record StoredComicInfo(
     string StoredAt,
     IReadOnlyList<ComicPageIndex> Pages,
     int ExtractedPageCount,
-    IReadOnlyList<int>? PageFileIndexes = null
-);
+    IReadOnlyList<int>? PageFileIndexes = null,
+    ComicMetadata? Metadata = null
+)
+{
+    [JsonIgnore]
+    public bool IsLikelyStandaloneCover => ExtractedPageCount == 1;
+
+    [JsonIgnore]
+    public string DisplayName => Metadata?.DisplayName(Name) ?? Name;
+}
 
 public sealed record ComicImportProgress(
     string Stage,

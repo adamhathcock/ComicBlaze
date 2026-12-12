@@ -17,6 +17,7 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
     private readonly Dictionary<string, ComicPageIndex> _pagesByName;
     private readonly List<ComicPageIndex> _discoveredPages;
     private readonly Dictionary<string, int> _storedPageIndexes = new(StringComparer.Ordinal);
+    private Dictionary<string, string>? _embeddedFields;
     private int _nextArchivePage;
     private bool _finished;
     private bool _disposed;
@@ -72,7 +73,7 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
             pageFileIndexes[index] = _storedPageIndexes[pages[index].Name];
         }
 
-        return new ComicArchiveImportResult(pages, pageFileIndexes);
+        return new ComicArchiveImportResult(pages, pageFileIndexes, _embeddedFields);
     }
 
     public async ValueTask DisposeAsync()
@@ -107,6 +108,7 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
             {
                 archive = await ArchiveFactory.OpenAsyncArchive(stream, options, cancellationToken);
                 var archivePages = new List<ArchivePage>();
+                IArchiveEntry? comicInfo = null;
                 var pagesByName = new Dictionary<string, ComicPageIndex>(StringComparer.Ordinal);
                 await foreach (
                     var entry in archive.EntriesAsync.WithCancellation(cancellationToken)
@@ -119,6 +121,10 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
                     {
                         archivePages.Add(new ArchivePage(page, entry));
                     }
+                    else if (comicInfo is null && ComicMetadataReader.IsComicInfo(entry))
+                    {
+                        comicInfo = entry;
+                    }
                 }
 
                 if (await archive.IsSolidAsync() || archive.Type == ArchiveType.SevenZip)
@@ -127,7 +133,22 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
                     return new ComicArchiveImporter(archive, reader, archivePages, pagesByName, []);
                 }
 
-                return new ComicArchiveImporter(archive, null, archivePages, pagesByName, []);
+                var importer = new ComicArchiveImporter(
+                    archive,
+                    null,
+                    archivePages,
+                    pagesByName,
+                    []
+                );
+                if (comicInfo is not null)
+                {
+                    await using var xml = await comicInfo.OpenEntryStreamAsync(cancellationToken);
+                    importer._embeddedFields = await ComicMetadataReader.ReadAsync(
+                        xml,
+                        cancellationToken
+                    );
+                }
+                return importer;
             }
 
             reader = await ReaderFactory.OpenAsyncReader(stream, options, cancellationToken);
@@ -182,6 +203,11 @@ internal sealed class ComicArchiveImporter : IAsyncDisposable
         {
             if (!ComicArchiveIndex.TryCreatePage(_reader.Entry, out var discoveredPage))
             {
+                if (_embeddedFields is null && ComicMetadataReader.IsComicInfo(_reader.Entry))
+                {
+                    await using var xml = await _reader.OpenEntryStreamAsync(cancellationToken);
+                    _embeddedFields = await ComicMetadataReader.ReadAsync(xml, cancellationToken);
+                }
                 continue;
             }
 
@@ -281,5 +307,6 @@ internal sealed record ImportedComicPage(
 
 internal sealed record ComicArchiveImportResult(
     IReadOnlyList<ComicPageIndex> Pages,
-    IReadOnlyList<int> PageFileIndexes
+    IReadOnlyList<int> PageFileIndexes,
+    Dictionary<string, string>? EmbeddedFields
 );
