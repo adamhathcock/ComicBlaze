@@ -14,7 +14,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  publish:
+  build-and-test:
+    name: Build and test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -26,8 +27,23 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Build solution
+        run: dotnet build ComicBlaze.slnx --configuration Release
+
       - name: Run tests
-        run: dotnet test
+        run: dotnet test ComicBlaze.slnx --configuration Release --no-build
+
+  publish:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
 
       - name: Publish WebAssembly assets
         run: |
