@@ -1,0 +1,112 @@
+@page "/details"
+@inject ComicStorageSettings StorageSettings
+@inject ComicOpfsStorage OpfsStorage
+@inject ILogger<ComicDetails> Logger
+
+<PageTitle>@(_comic?.DisplayName ?? "Comic details") · ComicBlaze</PageTitle>
+<AppHeader />
+
+<main class="app-content">
+    @if (_comic is { } comic)
+    {
+        <header class="eva-heading">
+            <div>
+                <p class="eva-kicker">Comic details</p>
+                <h1 class="comic-file-name">@comic.DisplayName</h1>
+                @if (comic.DisplayName != comic.Name)
+                {
+                    <p class="comic-file-name">@comic.Name</p>
+                }
+                <ComicSummary Comic="comic" />
+            </div>
+            <a class="comic-action" data-variant="primary" href="viewer?comic=@Uri.EscapeDataString(comic.Id)">Read</a>
+        </header>
+        @if (comic.Metadata is { } details)
+        {
+            <section class="eva-panel" aria-labelledby="metadata-title">
+                <h2 class="eva-panel-title" id="metadata-title">Metadata</h2>
+                <div class="eva-panel-body">
+                    <table class="eva-table">
+                        <thead>
+                            <tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Pages</td><td>@comic.ExtractedPageCount</td><td>Archive</td></tr>
+                            @foreach (var field in details.Fields)
+                            {
+                                <tr>
+                                    <td>@(field.Key == "PageCount" ? "Declared pages" : field.Key)</td>
+                                    <td class="comic-file-name">@field.Value</td>
+                                    <td>@(details.EmbeddedFields.Contains(field.Key) ? "ComicInfo.xml" : "Filename")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+        <section class="eva-panel" aria-labelledby="files-title">
+            <h2 class="eva-panel-title" id="files-title">Files</h2>
+            <div class="eva-panel-body">
+                <table class="eva-table">
+                    <thead>
+                        <tr><th scope="col">Stored file</th><th scope="col">Type</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var file in comic.Pages)
+                        {
+                            <tr><td class="comic-file-name">@file.Name</td><td>@file.ContentType</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+    else if (_error is not null)
+    {
+        <div class="eva-alert" data-tone="alert" role="alert">@_error</div>
+    }
+    else
+    {
+        <p class="eva-readout" role="status">Loading comic details</p>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "comic")]
+    private string? ComicId { get; set; }
+
+    private StoredComicInfo? _comic;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var id = ComicId;
+        _comic = null;
+        _error = null;
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            _error = "Choose a comic from the library to view its details.";
+            return;
+        }
+
+        try
+        {
+            await StorageSettings.InitializeAsync();
+            await using var reader = await OpfsStorage.OpenAsync(id, StorageSettings.LogLevel);
+            if (ComicId == id)
+            {
+                _comic = reader.Manifest;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load details for comic {ComicId}.", id);
+            if (ComicId == id)
+            {
+                _error = "Unable to load this comic. Check that it’s still in your library.";
+            }
+        }
+    }
+
+}

@@ -18,10 +18,6 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
 
     public ComicReaderPage? FacingPage { get; private set; }
 
-    public Func<string, Task>? LoadingPage { get; set; }
-
-    public Func<string, Task>? LoadedPage { get; set; }
-
     public Func<IComicPageSource, ComicReaderPage, Task>? PageDisplayed { get; set; }
 
     public async Task ReplaceReaderAsync(IComicPageSource? reader)
@@ -57,7 +53,6 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         IComicPageSource reader;
         ComicReaderPage? currentPage;
         ComicReaderPage? facingPage;
-        string pageName;
         CancellationTokenSource cancellation;
         CancellationTokenSource? previousCancellation;
         long requestId;
@@ -71,7 +66,6 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
             reader = _reader;
             currentPage = CurrentPage;
             facingPage = FacingPage;
-            pageName = reader.Index[pageIndex].Name;
             cancellation = new CancellationTokenSource();
             previousCancellation = _pageLoadCancellation;
             _pageLoadCancellation = cancellation;
@@ -81,11 +75,6 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
         Cancel(previousCancellation);
         try
         {
-            if (LoadingPage is not null)
-            {
-                await LoadingPage(pageName);
-            }
-
             ValueTask<ComicReaderPage?> GetPageAsync(int index)
             {
                 if (currentPage?.Index == index)
@@ -151,11 +140,6 @@ internal sealed class ComicPageNavigator : IAsyncDisposable
                 {
                     _pageLoadCancellation = null;
                 }
-            }
-
-            if (IsCurrentRequest(reader, requestId) && LoadedPage is not null)
-            {
-                await LoadedPage(pageName);
             }
 
             cancellation.Dispose();

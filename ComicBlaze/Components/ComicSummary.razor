@@ -1,0 +1,30 @@
+<p class="eva-readout">
+    @if (Comic.IsLikelyStandaloneCover)
+    {
+        <span>Likely standalone cover · </span>
+    }
+    @Comic.ExtractedPageCount @(Comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(Comic.ArchiveBytes)
+    · Added @FormatStoredAt(Comic.StoredAt)
+</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public StoredComicInfo Comic { get; set; } = default!;
+
+    private static string FormatStoredAt(string storedAt) =>
+        DateTimeOffset.TryParse(storedAt, out var parsed) ? parsed.ToLocalTime().ToString("g") : storedAt;
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var size = (double)bytes;
+        var unit = 0;
+        while (size >= 1024 && unit < units.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+
+        return $"{size:0.##} {units[unit]}";
+    }
+}
