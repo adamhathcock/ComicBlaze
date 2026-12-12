@@ -60,6 +60,34 @@
     margin-bottom: 24px;
 }
 
+.library-sort {
+    width: min(100%, 250px);
+}
+
+.library-summary {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: 1 1 360px;
+    min-width: 0;
+}
+
+comic-cover {
+    display: grid;
+    place-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 0 0 72px;
+    height: 108px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--mud-palette-background);
+    color: var(--mud-palette-text-secondary);
+}
+
+comic-cover canvas {
+    width: 100%;
+}
+
 .library-add {
     position: relative;
     display: inline-flex;

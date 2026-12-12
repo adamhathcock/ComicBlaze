@@ -5,9 +5,18 @@ using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
 
+public enum LibrarySort
+{
+    Newest,
+    Oldest,
+    NameAscending,
+    NameDescending
+}
+
 public sealed class ComicStorageSettings
 {
     private const string LogLevelKey = "comic-blaze.log-level";
+    private const string SortKey = "comic-blaze.library-sort";
     private readonly IJSRuntime _javascript;
     private readonly ILogger<ComicStorageSettings> _logger;
     private bool _initialized;
@@ -19,6 +28,7 @@ public sealed class ComicStorageSettings
     }
 
     public LogLevel LogLevel { get; private set; } = LogLevel.Warning;
+    public LibrarySort SortOrder { get; private set; } = LibrarySort.Newest;
 
     public async Task InitializeAsync()
     {
@@ -37,6 +47,12 @@ public sealed class ComicStorageSettings
             {
                 LogLevel = parsedLogLevel;
             }
+
+            var sort = await _javascript.InvokeAsync<string?>("localStorage.getItem", SortKey);
+            if (Enum.TryParse<LibrarySort>(sort, out var order) && Enum.IsDefined(order))
+            {
+                SortOrder = order;
+            }
         }
         catch (JSException exception)
         {
@@ -50,6 +66,19 @@ public sealed class ComicStorageSettings
     {
         await SaveAsync(LogLevelKey, logLevel.ToString());
         LogLevel = logLevel;
+    }
+
+    public async Task SetSortOrderAsync(LibrarySort order)
+    {
+        SortOrder = order;
+        try
+        {
+            await SaveAsync(SortKey, order.ToString());
+        }
+        catch (JSException exception)
+        {
+            _logger.LogWarning(exception, "Unable to remember library sort order.");
+        }
     }
 
     private async ValueTask SaveAsync(string key, string value)

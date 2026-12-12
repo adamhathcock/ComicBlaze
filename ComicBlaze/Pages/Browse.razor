@@ -18,12 +18,26 @@
             <MudText Typo="Typo.h4" HtmlTag="h1">Library</MudText>
             <MudText Typo="Typo.body1" Class="mud-text-secondary">Your comics are stored in this browser.</MudText>
         </div>
-        <label class="library-add comic-action">
-            <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
-            <span>Add comics</span>
-            <InputFile @ref="_picker" @key="_filePickerVersion" OnChange="ImportAsync"
-                       multiple disabled="@Busy" aria-label="Add comics" />
-        </label>
+        <div class="library-actions">
+            @if (_comics.Count > 0)
+            {
+                <div class="library-sort">
+                    <MudSelect T="LibrarySort" Label="Sort by" Value="StorageSettings.SortOrder"
+                               ValueChanged="ChangeSortAsync" Disabled="Busy" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="LibrarySort.Newest">Date added: newest first</MudSelectItem>
+                        <MudSelectItem Value="LibrarySort.Oldest">Date added: oldest first</MudSelectItem>
+                        <MudSelectItem Value="LibrarySort.NameAscending">Name: A–Z</MudSelectItem>
+                        <MudSelectItem Value="LibrarySort.NameDescending">Name: Z–A</MudSelectItem>
+                    </MudSelect>
+                </div>
+            }
+            <label class="library-add comic-action">
+                <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
+                <span>Add comics</span>
+                <InputFile @ref="_picker" @key="_filePickerVersion" OnChange="ImportAsync"
+                           multiple disabled="@Busy" aria-label="Add comics" />
+            </label>
+        </div>
     </div>
 
     @if (_error is not null)
@@ -62,11 +76,15 @@
                 <li @key="comic.Id">
                     <MudPaper Outlined="true" Elevation="0" Class="pa-4">
                         <div class="library-comic">
-                            <div>
-                                <MudText Typo="Typo.h6" HtmlTag="h2" Class="comic-file-name">@comic.Name</MudText>
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                                    @comic.ExtractedPageCount @(comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(comic.ArchiveBytes)
-                                </MudText>
+                            <div class="library-summary">
+                                <ComicCover Comic="comic" />
+                                <div>
+                                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="comic-file-name">@comic.Name</MudText>
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                                        @comic.ExtractedPageCount @(comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(comic.ArchiveBytes)
+                                        · Added @FormatStoredAt(comic.StoredAt)
+                                    </MudText>
+                                </div>
                             </div>
                             <div class="library-actions">
                                 <MudButton Class="comic-action" Color="Color.Primary" Variant="Variant.Outlined"
@@ -93,7 +111,6 @@
                         @if (_selectedComicId == comic.Id)
                         {
                             <div class="library-detail">
-                                <MudText Typo="Typo.body2" Class="mb-2">Added @FormatStoredAt(comic.StoredAt)</MudText>
                                 <MudSimpleTable Dense="true">
                                     <thead>
                                         <tr><th>Stored file</th><th>Type</th></tr>
@@ -188,6 +205,21 @@
 
     private static string ViewerUrl(string comicId) => $"viewer?comic={Uri.EscapeDataString(comicId)}";
 
+    private Task ChangeSortAsync(LibrarySort order)
+    {
+        SortComics(order);
+        return StorageSettings.SetSortOrderAsync(order);
+    }
+
+    private void SortComics(LibrarySort order) =>
+        _comics.Sort((left, right) => order switch
+        {
+            LibrarySort.NameAscending => NaturalStringComparer.Instance.Compare(left.Name, right.Name),
+            LibrarySort.NameDescending => NaturalStringComparer.Instance.Compare(right.Name, left.Name),
+            LibrarySort.Oldest => string.CompareOrdinal(left.StoredAt, right.StoredAt),
+            _ => string.CompareOrdinal(right.StoredAt, left.StoredAt)
+        });
+
     private async Task LoadAsync()
     {
         var cancellationToken = _lifetime.Token;
@@ -199,6 +231,7 @@
             var comics = await OpfsStorage.ListAsync(StorageSettings.LogLevel, cancellationToken);
             _comics.Clear();
             _comics.AddRange(comics);
+            SortComics(StorageSettings.SortOrder);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -249,7 +282,8 @@
             var added = _importCount - failures.Count;
             if (added > 0)
             {
-                _notice = added == 1 ? $"Added {_comics[0].Name} to the library." : $"Added {added} comics to the library.";
+                _notice = added == 1 ? $"Added {_comics[^1].Name} to the library." : $"Added {added} comics to the library.";
+                SortComics(StorageSettings.SortOrder);
             }
             if (failures.Count > 0)
             {
@@ -283,7 +317,7 @@
                 },
                 cancellationToken
             );
-            _comics.Insert(0, comic);
+            _comics.Add(comic);
             return null;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
