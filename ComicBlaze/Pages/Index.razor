@@ -7,26 +7,29 @@
         <nav class="reader-actions" aria-label="Comic controls">
             <a class="reader-action" href="./" data-reader-key="Escape"
                aria-label="Back to library" title="Back to library">
-                <MudIcon Icon="@Icons.Material.Filled.ArrowBack" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
             </a>
             @if (CurrentPage is not null)
             {
                 <button type="button" class="reader-action" data-reader-key="ArrowLeft" @onclick="Previous"
                         disabled="@(CurrentSpread.FirstIndex == 0)" aria-label="Previous page">
-                    <MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
                 </button>
-                <button type="button" class="reader-action" @onclick="PagesList" aria-haspopup="dialog">
+                <button type="button" class="reader-action reader-page-status" @onclick="PagesList" aria-haspopup="dialog">
                     @PageLabel
                 </button>
                 <button type="button" class="reader-action" data-reader-key="ArrowRight" @onclick="Next"
                         disabled="@(CurrentSpread.NextIndex >= Reader?.Index.Count)" aria-label="Next page">
-                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" />
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                 </button>
-                <details class="reader-menu">
-                    <summary class="reader-action" aria-label="More actions" title="More actions">
-                        <MudIcon Icon="@Icons.Material.Filled.MoreVert" />
-                    </summary>
-                    <div class="reader-menu-actions">
+            }
+            <details class="reader-menu">
+                <summary class="reader-action" aria-label="More actions" title="More actions">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+                </summary>
+                <div class="reader-menu-actions">
+                    @if (CurrentPage is not null)
+                    {
                         <button type="button" class="reader-action" @onclick="Home" disabled="@(CurrentPage.Index == 0)">First page</button>
                         <button type="button" class="reader-action" aria-pressed="@(!_fitWidth ? "true" : "false")"
                                 @onclick="FitPage">Fit page</button>
@@ -40,16 +43,17 @@
                         </div>
                         <button type="button" class="reader-action reader-fullscreen" data-fullscreen>Toggle browser fullscreen</button>
                         <button type="button" class="reader-action reader-hide-controls" @onclick="ToggleViewerControls">Hide controls</button>
-                    </div>
-                </details>
-            }
+                    }
+                    <ThemePicker />
+                </div>
+            </details>
         </nav>
     </header>
 
     <div @ref="_pageViewport" class="reader-content @(_fitWidth ? "fit-width" : null)">
         @if (_loadError is not null)
         {
-            <MudAlert Severity="Severity.Error" role="alert">@_loadError</MudAlert>
+            <div class="eva-alert" data-tone="alert" role="alert">@_loadError</div>
         }
         @if (VisiblePages is { Count: > 0 } pages)
         {
@@ -64,21 +68,24 @@
         }
         else if (_isReady && _loadError is null && !_isLoading)
         {
-            <p class="reader-empty">Choose a comic from the library to start reading.</p>
+            <div class="eva-panel reader-empty">
+                <h1 class="eva-panel-title">Viewer standby</h1>
+                <p class="eva-panel-body">Choose a comic from the library to start reading.</p>
+            </div>
         }
     </div>
     @if (_isLoading)
     {
         <div class="reader-loading" role="status">
-            <MudPaper Elevation="8" Class="pa-4 comic-file-name">Loading @_pageInfo …</MudPaper>
+            <p class="eva-alert comic-file-name">Loading @_pageInfo …</p>
         </div>
     }
 </main>
 
-<dialog @ref="_pagesDialog" class="reader-dialog pages-dialog mud-elevation-8" aria-labelledby="pages-title">
+<dialog @ref="_pagesDialog" class="reader-dialog" aria-labelledby="pages-title">
     <form method="dialog" class="reader-dialog-header">
-        <MudText Typo="Typo.h5" id="pages-title">Pages</MudText>
-        <MudButton Class="reader-action" ButtonType="ButtonType.Submit">Close</MudButton>
+        <h2 id="pages-title" class="eva-kicker">Pages <span lang="ja" aria-hidden="true">頁</span></h2>
+        <button type="submit" class="comic-action">Close</button>
     </form>
     <div class="reader-dialog-body">
         @if (Reader is not null)

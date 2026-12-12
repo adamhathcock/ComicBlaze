@@ -6,53 +6,66 @@
 <PageTitle>Debug · ComicBlaze</PageTitle>
 <AppHeader />
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="library-content" role="main">
-    <MudText Typo="Typo.h4" HtmlTag="h1" GutterBottom="true">Debug settings</MudText>
-    <MudText Typo="Typo.body1" Class="mud-text-secondary mb-4">Manage browser storage and worker logging.</MudText>
+<main class="app-content debug-content">
+    <header class="eva-heading">
+        <div>
+            <p class="eva-kicker">System diagnostics <span lang="ja" aria-hidden="true">診断</span></p>
+            <h1>Debug settings</h1>
+            <p class="eva-muted">Manage browser storage and worker logging.</p>
+        </div>
+    </header>
 
     @if (_error is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        <div class="eva-alert" data-tone="alert" role="alert">@_error</div>
     }
 
-    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4">
-        <MudSelect T="LogLevel" Value="_logLevel" ValueChanged="SetLogLevelAsync" Label="Worker log level">
-            @foreach (var level in Enum.GetValues<LogLevel>())
-            {
-                <MudSelectItem T="LogLevel" Value="@level">@level</MudSelectItem>
-            }
-        </MudSelect>
-    </MudPaper>
+    <section class="eva-panel">
+        <h2 class="eva-panel-title">Worker logging</h2>
+        <div class="eva-panel-body eva-field">
+            <label for="worker-log-level">Worker log level</label>
+            <InputSelect id="worker-log-level" @bind-Value:get="_logLevel" @bind-Value:set="SetLogLevelAsync">
+                @foreach (var level in Enum.GetValues<LogLevel>())
+                {
+                    <option value="@level">@level</option>
+                }
+            </InputSelect>
+        </div>
+    </section>
 
     @if (_diagnostics is not null)
     {
-        <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4">
-            <MudText Typo="Typo.h6" GutterBottom="true">Storage</MudText>
-            <MudSimpleTable Dense="true">
-                <tbody>
-                    <tr><td>OPFS available</td><td>@(_diagnostics.IsSupported ? "Yes" : "No")</td></tr>
-                    <tr><td>Persistent storage granted</td><td>@(_diagnostics.IsPersistent ? "Yes" : "No")</td></tr>
-                    <tr><td>Used</td><td>@FormatBytes(_diagnostics.UsageBytes)</td></tr>
-                    <tr><td>Estimated quota</td><td>@FormatBytes(_diagnostics.QuotaBytes)</td></tr>
-                </tbody>
-            </MudSimpleTable>
-            <div class="library-actions mt-4">
-                <MudButton Variant="Variant.Outlined" OnClick="RefreshAsync" Class="comic-action">Refresh storage details</MudButton>
-                <MudButton Variant="Variant.Outlined" OnClick="RequestPersistenceAsync" Class="comic-action"
-                           Disabled="@(_diagnostics.IsPersistent || _requestingPersistence)">Request persistent storage</MudButton>
+        <section class="eva-panel">
+            <h2 class="eva-panel-title">Storage</h2>
+            <div class="eva-panel-body">
+                <table class="eva-table">
+                    <tbody>
+                        <tr><th scope="row">OPFS available</th><td>@(_diagnostics.IsSupported ? "Yes" : "No")</td></tr>
+                        <tr><th scope="row">Persistent storage granted</th><td>@(_diagnostics.IsPersistent ? "Yes" : "No")</td></tr>
+                        <tr><th scope="row">Used</th><td>@FormatBytes(_diagnostics.UsageBytes)</td></tr>
+                        <tr><th scope="row">Estimated quota</th><td>@FormatBytes(_diagnostics.QuotaBytes)</td></tr>
+                    </tbody>
+                </table>
+                <div class="library-actions">
+                    <button type="button" class="comic-action" @onclick="RefreshAsync">Refresh storage details</button>
+                    <button type="button" class="comic-action" @onclick="RequestPersistenceAsync"
+                            disabled="@(_diagnostics.IsPersistent || _requestingPersistence)">Request persistent storage</button>
+                </div>
+                @if (_persistenceDenied)
+                {
+                    <p class="eva-muted" role="status">The browser did not grant persistent storage.</p>
+                }
             </div>
-            @if (_persistenceDenied)
-            {
-                <MudText Typo="Typo.body2" Class="mt-2" role="status">The browser did not grant persistent storage.</MudText>
-            }
-        </MudPaper>
+        </section>
     }
 
-    <MudPaper Outlined="true" Elevation="0" Class="pa-4">
-        <MudText Typo="Typo.h6" GutterBottom="true">About</MudText>
-        <About />
-    </MudPaper>
-</MudContainer>
+    <section class="eva-panel">
+        <h2 class="eva-panel-title">About</h2>
+        <div class="eva-panel-body">
+            <About />
+        </div>
+    </section>
+</main>
 
 @code {
     private bool _requestingPersistence;

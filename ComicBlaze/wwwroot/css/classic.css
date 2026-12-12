@@ -1,0 +1,290 @@
+:root[data-theme="classic"] {
+    color-scheme: light;
+    --eva-bg: #f8f6f3;
+    --eva-surface: #fff;
+    --eva-surface-raised: var(--eva-surface);
+    --eva-accent: #9b361e;
+    --eva-border: #0000001f;
+    --eva-border-soft: var(--eva-border);
+    --eva-ink: #212121;
+    --eva-muted: #616161;
+    --eva-nominal: #236835;
+    --eva-alert: #b3261e;
+    --eva-glow: none;
+    --classic-appbar-ink: #2a211d;
+    --classic-on-accent: #fff;
+    --classic-hover: #0000000a;
+    --classic-radius: 8px;
+    --classic-shadow: 0 3px 8px #0003;
+    font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    @media (prefers-color-scheme: dark) {
+        color-scheme: dark;
+        --eva-bg: #191615;
+        --eva-surface: #24201e;
+        --eva-accent: #ffb59d;
+        --eva-border: #ffffff29;
+        --eva-ink: #f3eae4;
+        --eva-muted: #c6bdb7;
+        --eva-nominal: #9adaaa;
+        --eva-alert: #ffb4ab;
+        --classic-appbar-ink: #f3eae4;
+        --classic-on-accent: #51200e;
+        --classic-hover: #ffffff12;
+    }
+
+    .comic-app-bar {
+        border-color: var(--eva-border);
+        background: var(--eva-surface);
+    }
+
+    .app-bar-inner {
+        width: 100%;
+        padding-inline: clamp(16px, 3vw, 24px);
+    }
+
+    .comic-brand {
+        gap: 8px;
+        color: var(--classic-appbar-ink);
+        font: 700 1rem / 1.5 Roboto, "Helvetica Neue", Arial, sans-serif;
+        text-transform: none;
+    }
+
+    .comic-brand-mark, .eva-heading .eva-kicker, .library-empty .eva-kicker,
+    .library-index > .eva-panel-title, .reader-empty .eva-panel-title,
+    .reader-dialog-header [lang="ja"] {
+        display: none;
+    }
+
+    .comic-brand-book {
+        display: block;
+        width: 24px;
+        height: 24px;
+        fill: none;
+        stroke: var(--eva-accent);
+        stroke-width: 2;
+        stroke-linejoin: round;
+    }
+
+    .app-content {
+        --content-width: 1280px;
+        --gutter: clamp(16px, 3vw, 24px);
+    }
+
+    .debug-content {
+        --content-width: 960px;
+    }
+
+    .eva-heading {
+        align-items: center;
+        gap: 12px 24px;
+        padding: 0;
+        margin-block-end: 8px;
+        border: 0;
+        background: transparent;
+    }
+
+    .eva-heading h1 {
+        margin: 0;
+        color: inherit;
+        font: 400 2.125rem / 1.24 Roboto, "Helvetica Neue", Arial, sans-serif;
+        text-transform: none;
+        text-shadow: none;
+    }
+
+    .eva-kicker, .eva-readout, .eva-panel-title, .eva-field label, .theme-picker {
+        font: inherit;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+
+    .eva-readout {
+        font-size: .875rem;
+    }
+
+    .eva-panel, .eva-alert {
+        border-radius: var(--classic-radius);
+    }
+
+    .eva-panel-title {
+        padding: 16px 16px 0;
+        border: 0;
+        background: transparent;
+        color: var(--eva-ink);
+        font-size: 1.25rem;
+        font-weight: 500;
+    }
+
+    .eva-panel-title + .eva-panel-body {
+        padding-top: 8px;
+    }
+
+    .eva-alert {
+        border: 0;
+        background: color-mix(in srgb, var(--alert-tone) 10%, var(--eva-surface));
+    }
+
+    .library-index {
+        border: 0;
+        background: transparent;
+    }
+
+    .library-list {
+        display: grid;
+        gap: 12px;
+    }
+
+    .library-list > li, .library-empty {
+        border: 1px solid var(--eva-border);
+        border-radius: var(--classic-radius);
+        background: var(--eva-surface);
+    }
+
+    .library-empty {
+        padding: 24px;
+    }
+
+    .comic-file-name, .library-empty h3 {
+        font-weight: 500;
+    }
+
+    .eva-table, .eva-field select, .theme-picker select {
+        font-family: inherit;
+    }
+
+    .eva-table th {
+        color: inherit;
+        font-weight: 500;
+        text-transform: none;
+    }
+
+    .theme-picker {
+        color: var(--eva-ink);
+    }
+
+    .theme-picker select, .eva-field select {
+        border-radius: var(--classic-radius);
+        color: var(--eva-ink);
+    }
+
+    :is(a, button, input, select, summary):focus-visible, .library-add:focus-within {
+        outline-color: var(--eva-accent);
+    }
+
+    .comic-action, .reader-action {
+        border: 1px solid transparent;
+        border-radius: var(--classic-radius);
+        background: transparent;
+        color: var(--action-ink);
+        box-shadow: none;
+        font: 500 .875rem / 1.25 Roboto, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: .025em;
+    }
+
+    .comic-app-nav .comic-action, .reader-action {
+        --action-ink: var(--classic-appbar-ink);
+        font-size: 1rem;
+        font-weight: 400;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+
+    .comic-app-nav .comic-action {
+        padding-inline: 8px;
+    }
+
+    .comic-action[data-variant="primary"] {
+        border-color: var(--eva-accent);
+        background: transparent;
+        color: var(--eva-accent);
+    }
+
+    .comic-action:not(:disabled, :has(:disabled)):hover,
+    .comic-app-nav .active, .comic-app-nav .active:hover,
+    .reader-action:not(:disabled):hover, .reader-action[aria-pressed="true"],
+    .reader-action[aria-current="page"] {
+        background: var(--classic-hover);
+        color: var(--action-ink);
+        box-shadow: none;
+    }
+
+    .comic-app-nav .active, .reader-action[aria-pressed="true"], .reader-action[aria-current="page"] {
+        font-weight: 600;
+    }
+
+    .library-add[data-variant="primary"]:not(:has(:disabled)) {
+        padding-inline: 16px;
+        background: var(--eva-accent);
+        color: var(--classic-on-accent);
+        box-shadow: var(--classic-shadow);
+        font-size: 1rem;
+        font-weight: 600;
+        text-transform: none;
+    }
+
+    .library-add:not(:has(:disabled)):hover {
+        filter: brightness(.92);
+    }
+
+    .comic-action:disabled, .comic-action:has(:disabled), .reader-action:disabled {
+        border-color: transparent;
+        background: var(--classic-hover);
+        color: var(--eva-muted);
+        opacity: .65;
+    }
+
+    .eva-progress {
+        height: 6px;
+        border: 0;
+        border-radius: 3px;
+        background: var(--eva-border);
+    }
+
+    .eva-progress::-webkit-progress-value {
+        background: var(--eva-accent);
+    }
+
+    .eva-progress::-moz-progress-bar {
+        background: var(--eva-accent);
+    }
+
+    .comic-reader {
+        background: #151515;
+    }
+
+    .reader-controls {
+        padding-block: 4px max(4px, env(safe-area-inset-bottom));
+        border: 0;
+        background: var(--eva-surface);
+        box-shadow: var(--classic-shadow);
+    }
+
+    .reader-empty {
+        border: 0;
+        background: transparent;
+        color: #eee;
+        text-align: center;
+    }
+
+    .reader-loading .eva-alert {
+        background: var(--eva-surface);
+        color: var(--eva-ink);
+        box-shadow: var(--classic-shadow);
+    }
+
+    .reader-menu-actions, .reader-dialog {
+        border: 0;
+        border-radius: var(--classic-radius);
+        background: var(--eva-surface);
+        box-shadow: var(--classic-shadow);
+    }
+
+    .reader-dialog::backdrop {
+        background: #0009;
+    }
+
+    .reader-dialog-header .eva-kicker {
+        color: inherit;
+        font-size: 1.5rem;
+    }
+}

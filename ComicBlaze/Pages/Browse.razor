@@ -12,91 +12,110 @@
 <PageTitle>Library · ComicBlaze</PageTitle>
 <AppHeader />
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="library-content" role="main">
-    <div class="library-heading">
+<main class="app-content">
+    <header class="eva-heading">
         <div>
-            <MudText Typo="Typo.h4" HtmlTag="h1">Library</MudText>
-            <MudText Typo="Typo.body1" Class="mud-text-secondary">Your comics are stored in this browser.</MudText>
+            <p class="eva-kicker">Archive system <span lang="ja" aria-hidden="true">書庫</span></p>
+            <h1>Library</h1>
+            <p class="eva-muted">Your comics are stored in this browser.</p>
         </div>
-        <label class="library-add comic-action">
-            <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" aria-hidden="true" />
+        <label class="comic-action library-add" data-variant="primary">
+            <span aria-hidden="true">+</span>
             <span>Add comics</span>
             <InputFile @ref="_picker" @key="_filePickerVersion" OnChange="ImportAsync"
                        multiple disabled="@Busy" aria-label="Add comics" />
         </label>
-    </div>
+    </header>
 
     @if (_error is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4" role="alert">@_error</MudAlert>
+        <div class="eva-alert" data-tone="alert" role="alert">@_error</div>
     }
     @if (_notice is not null)
     {
-        <MudAlert Severity="Severity.Success" Class="mb-4" role="status">@_notice</MudAlert>
+        <div class="eva-alert" data-tone="nominal" role="status">@_notice</div>
     }
     @if (_importFileName is not null)
     {
-        <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4" role="status">
-            <MudText Typo="Typo.subtitle1" Class="comic-file-name">Adding @_importFileName (@_importIndex of @_importCount)</MudText>
-            <MudText Typo="Typo.body2">
-                @(_importProgress?.Stage ?? "Reading archive")
-                @if (_importProgress is { CompletedPages: > 0 } progress)
-                {
-                    <span>· @progress.CompletedPages @(progress.TotalPages > 0 ? $"/ {progress.TotalPages}" : "") pages</span>
-                }
-            </MudText>
-            <MudProgressLinear Color="Color.Primary" Class="mt-3"
-                               Indeterminate="@(_importProgress is not { TotalPages: > 0 })" Value="@ImportPercent" />
-        </MudPaper>
+        <section class="eva-panel">
+            <h2 class="eva-panel-title">Archive import</h2>
+            <div class="eva-panel-body" role="status">
+                <p class="comic-file-name">Adding @_importFileName (@_importIndex of @_importCount)</p>
+                <p class="eva-readout">
+                    @(_importProgress?.Stage ?? "Reading archive")
+                    @if (_importProgress is { CompletedPages: > 0 } progress)
+                    {
+                        <span>· @progress.CompletedPages @(progress.TotalPages > 0 ? $"/ {progress.TotalPages}" : "") pages</span>
+                    }
+                </p>
+                <progress class="eva-progress" value="@ImportCompletedPages" max="@ImportTotalPages" aria-label="Import progress"></progress>
+            </div>
+        </section>
     }
 
-    @if (_loading)
-    {
-        <MudProgressLinear Color="Color.Primary" Indeterminate="true" aria-label="Loading comics" />
-    }
-    else if (_comics.Count > 0)
-    {
-        <ul class="library-list" aria-label="Stored comics">
-            @foreach (var comic in _comics)
+    <section class="eva-panel library-index" aria-labelledby="archive-index-title">
+        <div class="eva-panel-title">
+            <h2 id="archive-index-title">Archive index</h2>
+            @if (!_loading && (_comics.Count > 0 || _error is null))
             {
-                <li @key="comic.Id">
-                    <MudPaper Outlined="true" Elevation="0" Class="pa-4">
+                <span>@_comics.Count.ToString("D2") @(_comics.Count == 1 ? "comic" : "comics")</span>
+            }
+        </div>
+        @if (_loading)
+        {
+            <div class="eva-panel-body">
+                <p class="eva-readout" role="status">Loading comics</p>
+                <progress class="eva-progress" aria-label="Loading comics"></progress>
+            </div>
+        }
+        else if (_comics.Count > 0)
+        {
+            <ul class="library-list" role="list" aria-label="Stored comics">
+                @foreach (var comic in _comics)
+                {
+                    <li @key="comic.Id" class="eva-panel-body">
                         <div class="library-comic">
-                            <div>
-                                <MudText Typo="Typo.h6" HtmlTag="h2" Class="comic-file-name">@comic.Name</MudText>
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                            <div class="library-comic-info">
+                                <h3 class="comic-file-name">@comic.Name</h3>
+                                <p class="eva-readout">
                                     @comic.ExtractedPageCount @(comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(comic.ArchiveBytes)
-                                </MudText>
+                                </p>
                             </div>
                             <div class="library-actions">
-                                <MudButton Class="comic-action" Color="Color.Primary" Variant="Variant.Outlined"
-                                           Href="@ViewerUrl(comic.Id)" Disabled="Busy">Read</MudButton>
-                                <MudButton Class="comic-action" Variant="Variant.Text" Disabled="Busy"
-                                           aria-expanded="@(_selectedComicId == comic.Id ? "true" : "false")"
-                                           OnClick="@(() => ToggleFiles(comic))">Files</MudButton>
-                                <MudButton Class="comic-action" Color="Color.Error" Variant="Variant.Text" Disabled="Busy"
-                                           OnClick="@(() => _comicToDelete = comic)">Delete</MudButton>
+                                @if (Busy)
+                                {
+                                    <button type="button" class="comic-action" data-variant="primary" disabled>Read</button>
+                                }
+                                else
+                                {
+                                    <a class="comic-action" data-variant="primary" href="@ViewerUrl(comic.Id)">Read</a>
+                                }
+                                <button type="button" class="comic-action" disabled="@Busy"
+                                        aria-expanded="@(_selectedComicId == comic.Id ? "true" : "false")"
+                                        @onclick="@(() => ToggleFiles(comic))">Files</button>
+                                <button type="button" class="comic-action" data-variant="danger" disabled="@Busy"
+                                        @onclick="@(() => _comicToDelete = comic)">Delete</button>
                             </div>
                         </div>
 
                         @if (_comicToDelete?.Id == comic.Id)
                         {
                             <div class="library-detail">
-                                <MudText Typo="Typo.body2">Delete this comic and its extracted pages from the library?</MudText>
-                                <div class="library-actions mt-2">
-                                    <MudButton Class="comic-action" Color="Color.Error" Variant="Variant.Filled" Disabled="Busy"
-                                               OnClick="@(() => DeleteAsync(comic))">Delete comic</MudButton>
-                                    <MudButton Class="comic-action" Disabled="Busy" OnClick="@(() => _comicToDelete = null)">Cancel</MudButton>
+                                <p>Delete this comic and its extracted pages from the library?</p>
+                                <div class="library-actions">
+                                    <button type="button" class="comic-action" data-variant="danger" disabled="@Busy"
+                                            @onclick="@(() => DeleteAsync(comic))">Delete comic</button>
+                                    <button type="button" class="comic-action" disabled="@Busy" @onclick="@(() => _comicToDelete = null)">Cancel</button>
                                 </div>
                             </div>
                         }
                         @if (_selectedComicId == comic.Id)
                         {
                             <div class="library-detail">
-                                <MudText Typo="Typo.body2" Class="mb-2">Added @FormatStoredAt(comic.StoredAt)</MudText>
-                                <MudSimpleTable Dense="true">
+                                <p class="eva-readout">Added @FormatStoredAt(comic.StoredAt)</p>
+                                <table class="eva-table">
                                     <thead>
-                                        <tr><th>Stored file</th><th>Type</th></tr>
+                                        <tr><th scope="col">Stored file</th><th scope="col">Type</th></tr>
                                     </thead>
                                     <tbody>
                                         @foreach (var file in comic.Pages)
@@ -104,24 +123,25 @@
                                             <tr><td class="comic-file-name">@file.Name</td><td>@file.ContentType</td></tr>
                                         }
                                     </tbody>
-                                </MudSimpleTable>
+                                </table>
                             </div>
                         }
-                    </MudPaper>
-                </li>
-            }
-        </ul>
-    }
-    else if (_error is null && _importFileName is null)
-    {
-        <MudPaper Outlined="true" Elevation="0" Class="pa-6">
-            <MudText Typo="Typo.h6" HtmlTag="h2">Your library is empty</MudText>
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">Choose Add comics to import one or more CBZ, CBR, or other supported comic archives.</MudText>
-        </MudPaper>
-    }
+                    </li>
+                }
+            </ul>
+        }
+        else if (_error is null && _importFileName is null)
+        {
+            <div class="eva-panel-body library-empty">
+                <p class="eva-kicker">Standby</p>
+                <h3>Your library is empty</h3>
+                <p class="eva-muted">Choose Add comics to import one or more CBZ, CBR, or other supported comic archives.</p>
+            </div>
+        }
+    </section>
 
-    <MudButton Class="comic-action mt-4" Variant="Variant.Text" Disabled="Busy" OnClick="LoadAsync">Refresh library</MudButton>
-</MudContainer>
+    <button type="button" class="comic-action" disabled="@Busy" @onclick="LoadAsync">Refresh library</button>
+</main>
 
 @code {
     private readonly List<StoredComicInfo> _comics = [];
@@ -139,9 +159,8 @@
     private string? _selectedComicId;
     private StoredComicInfo? _comicToDelete;
     private bool Busy => _loading || _deleting || _importFileName is not null;
-    private double ImportPercent => _importProgress is { TotalPages: > 0 } progress
-        ? 100d * progress.CompletedPages / progress.TotalPages
-        : 0;
+    private int? ImportTotalPages => _importProgress is { TotalPages: > 0 } progress ? progress.TotalPages : null;
+    private int? ImportCompletedPages => ImportTotalPages is not null ? _importProgress?.CompletedPages : null;
 
     [SupplyParameterFromQuery(Name = "comic")]
     private string? LegacyComicId { get; set; }
