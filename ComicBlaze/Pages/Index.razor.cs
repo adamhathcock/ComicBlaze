@@ -12,7 +12,6 @@ namespace ComicBlaze.Pages;
 public partial class Index : IAsyncDisposable
 {
     private readonly ComicPageNavigator _navigator = new();
-    private string? _pageInfo;
     private string? _loadError;
     private BrowserObjectUrlManager? _objectUrls;
     private ComicReadingProgress? _readingProgress;
@@ -195,17 +194,6 @@ public partial class Index : IAsyncDisposable
 
     private void ConfigureNavigator()
     {
-        _navigator.LoadingPage = async pageName =>
-        {
-            _pageInfo = pageName;
-            _isLoading = true;
-            await InvokeAsync(StateHasChanged);
-        };
-        _navigator.LoadedPage = async _ =>
-        {
-            _isLoading = false;
-            await InvokeAsync(StateHasChanged);
-        };
         _navigator.PageDisplayed = (reader, page) =>
             reader is OpfsComicReader stored
                 ? _readingProgress!.SaveAsync(stored.Manifest.Id, page.Index)
@@ -263,7 +251,6 @@ public partial class Index : IAsyncDisposable
             }
 
             _isLoading = true;
-            _pageInfo = "stored comic";
             await InvokeAsync(StateHasChanged);
             reader = await OpfsStorage.OpenAsync(comicId, StorageSettings.LogLevel);
             var bookmark = await _readingProgress!.GetPageIndexAsync(comicId, reader.Index.Count);
