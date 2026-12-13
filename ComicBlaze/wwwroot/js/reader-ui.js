@@ -25,12 +25,28 @@ export function attach(reader, component) {
         content.scrollTo(left, top);
     }
 
-    function resetPage() {
+    function resetPage(keepZoom = false) {
         cancelTap();
         gesture = null;
         pair = null;
-        zoomAt(1, 0, 0);
+        if (!keepZoom) zoomAt(1, 0, 0);
         content.scrollTo(0, 0);
+        if (zoom > 1) {
+            // Skip the enlarged margins around a centered page.
+            const image = content.querySelector(".reader-page");
+            if (!image) return;
+            const align = () => {
+                if (!content.contains(image) || zoom === 1) return;
+                const page = image.getBoundingClientRect();
+                const bounds = content.getBoundingClientRect();
+                const spread = image.closest(".page-spread");
+                const insetX = spread ? 0 : Math.max(0, (bounds.width - page.width) / 2);
+                const insetY = Math.max(0, (bounds.height - page.height) / 2);
+                content.scrollBy(page.left - bounds.left - insetX, page.top - bounds.top - insetY);
+            };
+            if (image.complete) align();
+            else image.addEventListener("load", align, { ...options, once: true });
+        }
     }
 
     function measurePair([a, b]) {

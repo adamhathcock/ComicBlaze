@@ -24,6 +24,7 @@ public partial class Index : IAsyncDisposable
     private bool _showControls = true;
     private bool _focusReader;
     private bool _fitWidth;
+    private bool _keepZoom;
     private bool _twoPages;
     private string? _renderedComicUrl;
     private bool _isLoading;
@@ -119,7 +120,7 @@ public partial class Index : IAsyncDisposable
         if (_renderedComicUrl != ComicUrl && _readerListeners is not null)
         {
             _renderedComicUrl = ComicUrl;
-            await _readerListeners.InvokeBrowserVoidAsync("resetPage");
+            await _readerListeners.InvokeBrowserVoidAsync("resetPage", _keepZoom && ComicUrl is not null);
         }
     }
 
