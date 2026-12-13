@@ -7,6 +7,12 @@ export function attach(reader, component) {
     let zoom = 1;
     let gesture;
     let pair;
+    let pendingTap;
+
+    function cancelTap() {
+        clearTimeout(pendingTap?.timer);
+        pendingTap = null;
+    }
 
     // Scale only the spread. Its transformed overflow remains natively scrollable.
     function zoomAt(scale, x, y, dx = 0, dy = 0) {
@@ -20,6 +26,7 @@ export function attach(reader, component) {
     }
 
     function resetPage() {
+        cancelTap();
         gesture = null;
         pair = null;
         zoomAt(1, 0, 0);
@@ -41,6 +48,7 @@ export function attach(reader, component) {
         pair = null;
         if (event.touches.length !== 2 || !event.target.closest(".reader-pages")) return;
         if (event.cancelable) event.preventDefault();
+        cancelTap();
         gesture = null;
         pair = measurePair(event.touches);
     }, multiTouch);
@@ -93,6 +101,7 @@ export function attach(reader, component) {
 
         gesture = null;
         const pages = event.target.closest(".reader-pages");
+        if (!pages) cancelTap();
         if (!pages || !reader.contains(pages) || !event.isPrimary || event.button !== 0) return;
 
         const touch = event.pointerType === "touch";
@@ -125,6 +134,26 @@ export function attach(reader, component) {
         }
         if (start.moved || Math.hypot(dx, dy) > 8 || elapsed >= 500) return;
 
+        if (!start.touch) {
+            handleTap(start);
+            return;
+        }
+        const previous = pendingTap;
+        cancelTap();
+        if (previous && Math.hypot(start.x - previous.x, start.y - previous.y) <= 32) {
+            const bounds = content.getBoundingClientRect();
+            zoomAt(zoom > 1 ? 1 : 2.5, start.x - bounds.left, start.y - bounds.top);
+            return;
+        }
+        if (previous) handleTap(previous);
+        pendingTap = start;
+        start.timer = setTimeout(() => {
+            pendingTap = null;
+            handleTap(start);
+        }, 280);
+    }
+
+    function handleTap(start) {
         const bounds = reader.getBoundingClientRect();
         const position = viewport?.scale > 1
             ? (start.x - viewport.offsetLeft) / viewport.width
@@ -148,7 +177,10 @@ export function attach(reader, component) {
         const key = forward ? "ArrowRight" : "ArrowLeft";
         reader.querySelector(`[data-reader-key="${key}"]`)?.click();
     }
-    const cancelGesture = () => { gesture = null; };
+    const cancelGesture = () => {
+        cancelTap();
+        gesture = null;
+    };
     document.addEventListener("pointercancel", () => {
         if (gesture?.touch) gesture.moved = true;
         else cancelGesture();
@@ -177,7 +209,13 @@ export function attach(reader, component) {
         }
     }, options);
 
-    return { resetPage, detach: () => listeners.abort() };
+    return {
+        resetPage,
+        detach() {
+            cancelTap();
+            listeners.abort();
+        }
+    };
 }
 
 export function focusReader(reader) {
@@ -191,4 +229,3 @@ export function showDialog(dialog) {
 export function closeDialog(dialog) {
     dialog.close();
 }
-
