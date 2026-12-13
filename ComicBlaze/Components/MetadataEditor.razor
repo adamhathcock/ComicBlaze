@@ -1,0 +1,73 @@
+@inject ComicMetadataEdits Edits
+
+<form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    <div class="library-actions">
+        <button type="submit" class="comic-action" data-variant="primary" disabled="@_saving">Save changes</button>
+        <button type="button" class="comic-action" disabled="@_saving" @onclick="Cancelled">Cancel</button>
+        <button type="button" class="comic-action" disabled="@_saving" @onclick="Restore">Restore imported values</button>
+    </div>
+    <p class="eva-muted">Changes are saved for this comic in this browser. Leave a field blank to remove it.</p>
+    @if (_failed)
+    {
+        <p class="eva-alert" data-tone="alert" role="alert">Unable to save metadata. Check browser storage and try again.</p>
+    }
+    <div class="metadata-fields">
+        @foreach (var key in ComicMetadataReader.EditableFields)
+        {
+            <label class="eva-field">
+                @(key switch { "Number" => "Issue number", "LanguageISO" => "Language (ISO)", "CoverArtist" => "Cover artist", _ => key })
+                @if (key is "Summary" or "Notes")
+                {
+                    <textarea rows="4" disabled="@_saving" @bind="_draft[key]"></textarea>
+                }
+                else
+                {
+                    <input type="text" disabled="@_saving" @bind="_draft[key]" />
+                }
+            </label>
+        }
+    </div>
+    <button type="submit" class="comic-action" data-variant="primary" disabled="@_saving">Save changes</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public StoredComicInfo Comic { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<StoredComicInfo> Saved { get; set; }
+    [Parameter, EditorRequired] public EventCallback Cancelled { get; set; }
+
+    private readonly Dictionary<string, string> _draft = new();
+    private bool _saving;
+    private bool _failed;
+
+    protected override void OnInitialized() => Fill(Comic.Metadata!);
+
+    private void Restore() => Fill(Comic.OriginalMetadata ?? Comic.Metadata!);
+
+    private void Fill(ComicMetadata metadata)
+    {
+        foreach (var key in ComicMetadataReader.EditableFields)
+        {
+            _draft[key] = metadata.Fields.GetValueOrDefault(key, "");
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+            return;
+        _saving = true;
+        try
+        {
+            var updated = await Edits.SaveAsync(Comic, _draft);
+            await Saved.InvokeAsync(updated);
+        }
+        catch (JSException)
+        {
+            _failed = true;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

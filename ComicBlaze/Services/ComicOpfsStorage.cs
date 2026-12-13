@@ -18,10 +18,13 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
 
     private readonly ComicReadingProgress _progress;
 
-    public ComicOpfsStorage(IJSRuntime javascript, ComicReadingProgress progress)
+    private readonly ComicMetadataEdits _edits;
+
+    public ComicOpfsStorage(IJSRuntime javascript, ComicReadingProgress progress, ComicMetadataEdits edits)
     {
         _javascript = javascript;
         _progress = progress;
+        _edits = edits;
     }
 
     public bool IsInitialized => _initialized;
@@ -157,8 +160,11 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
         return new OpfsComicReader(this, await LoadPersonalDataAsync(manifest));
     }
 
-    private async ValueTask<StoredComicInfo> LoadPersonalDataAsync(StoredComicInfo comic) =>
-        comic with { Bookmark = await _progress.GetPageIndexAsync(comic.Id, comic.Pages.Count) };
+    private async ValueTask<StoredComicInfo> LoadPersonalDataAsync(StoredComicInfo comic)
+    {
+        var bookmark = await _progress.GetPageIndexAsync(comic.Id, comic.Pages.Count);
+        return await _edits.LoadAsync(comic with { Bookmark = bookmark });
+    }
 
     public async Task<byte[]> GetPageAsync(
         string comicId,
@@ -193,6 +199,7 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     {
         await Module.InvokeBrowserVoidAsync("deleteComic", cancellationToken, comicId);
         await _progress.ForgetAsync(comicId);
+        await _edits.ForgetAsync(comicId);
     }
 
     public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(

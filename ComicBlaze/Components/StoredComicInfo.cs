@@ -24,6 +24,9 @@ public sealed record StoredComicInfo(
     public string ReadLabel => Bookmark is > 0 ? "Resume" : "Read";
 
     [JsonIgnore]
+    public ComicMetadata? OriginalMetadata { get; init; }
+
+    [JsonIgnore]
     public string DisplayName => Metadata?.DisplayName(Name) ?? Name;
 }
 

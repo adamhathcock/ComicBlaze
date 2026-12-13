@@ -24,24 +24,38 @@
         @if (comic.Metadata is { } details)
         {
             <section class="eva-panel" aria-labelledby="metadata-title">
-                <h2 class="eva-panel-title" id="metadata-title">Metadata</h2>
+                <div class="eva-panel-title">
+                    <h2 id="metadata-title">Metadata</h2>
+                    @if (!_editing)
+                    {
+                        <button class="comic-action" type="button" @onclick="() => _editing = true">Edit metadata</button>
+                    }
+                </div>
                 <div class="eva-panel-body">
-                    <table class="eva-table">
-                        <thead>
-                            <tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th></tr>
-                        </thead>
-                        <tbody>
-                            <tr><td>Pages</td><td>@comic.ExtractedPageCount</td><td>Archive</td></tr>
-                            @foreach (var field in details.Fields)
-                            {
-                                <tr>
-                                    <td>@(field.Key == "PageCount" ? "Declared pages" : field.Key)</td>
-                                    <td class="comic-file-name">@field.Value</td>
-                                    <td>@(details.EmbeddedFields.Contains(field.Key) ? "ComicInfo.xml" : "Filename")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    @if (_editing)
+                    {
+                        <MetadataEditor @key="comic.Id" Comic="comic" Saved="MetadataSaved" Cancelled="() => _editing = false" />
+                    }
+                    else
+                    {
+                        <table class="eva-table">
+                            <thead>
+                                <tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Pages</td><td>@comic.ExtractedPageCount</td><td>Archive</td></tr>
+                                @foreach (var field in details.Fields)
+                                {
+                                    <tr>
+                                        <td>@(field.Key == "PageCount" ? "Declared pages" : field.Key)</td>
+                                        <td class="comic-file-name">@field.Value</td>
+                                        <td>@(comic.OriginalMetadata is { } original && original.Fields.GetValueOrDefault(field.Key) != field.Value
+                                            ? "Edited" : details.EmbeddedFields.Contains(field.Key) ? "ComicInfo.xml" : "Filename")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
                 </div>
             </section>
         }
@@ -78,10 +92,21 @@
 
     private StoredComicInfo? _comic;
     private string? _error;
+    private bool _editing;
+
+    private void MetadataSaved(StoredComicInfo updated)
+    {
+        if (updated.Id == ComicId)
+        {
+            _comic = updated;
+            _editing = false;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
         var id = ComicId;
+        _editing = false;
         _comic = null;
         _error = null;
         if (string.IsNullOrWhiteSpace(id))

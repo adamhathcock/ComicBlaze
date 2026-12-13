@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using ComicBlaze.Components;
 using ComicBlaze.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
@@ -9,8 +10,38 @@ using Xunit;
 
 namespace ComicBlaze.Tests;
 
-public sealed class ComicReadingProgressTests
+public sealed class ComicPersonalDataTests
 {
+    [Fact]
+    public async Task MetadataEditsSurviveReopeningAndCanBeRestoredWithoutChangingProgress()
+    {
+        var storage = new LocalStorage();
+        var progress = new ComicReadingProgress(storage, NullLogger<ComicReadingProgress>.Instance);
+        var log = NullLogger<ComicMetadataEdits>.Instance;
+        var original = new ComicMetadata(new Dictionary<string, string>
+        {
+            ["Series"] = "Original", ["Year"] = "2020", ["PageCount"] = "45"
+        }, ["Series", "PageCount"]);
+        var comic = new StoredComicInfo("a", "example.cbz", 100, "", [], 44, Metadata: original);
+        await progress.SaveAsync(comic.Id, 12);
+        await new ComicMetadataEdits(storage, log).SaveAsync(comic, new Dictionary<string, string>
+        {
+            ["Series"] = " Updated ", ["Year"] = "", ["Writer"] = "Smith", ["PageCount"] = "2"
+        });
+
+        var reopened = new ComicMetadataEdits(storage, log);
+        var edited = await reopened.LoadAsync(comic);
+        Assert.Equal("Updated", edited.DisplayName);
+        Assert.Equal("Smith", edited.Metadata!.Fields["Writer"]);
+        Assert.Equal("45", edited.Metadata.Fields["PageCount"]);
+        Assert.DoesNotContain("Year", edited.Metadata.Fields.Keys);
+        Assert.Equal("Original (2020)", (await reopened.LoadAsync(comic with { Id = "b" })).DisplayName);
+
+        await reopened.SaveAsync(edited, original.Fields);
+        Assert.Equal(original, (await reopened.LoadAsync(comic)).Metadata);
+        Assert.Equal(12, await progress.GetPageIndexAsync(comic.Id, 44));
+    }
+
     [Fact]
     public async Task ReopeningUsesTheSavedPageForThatComicOnly()
     {
