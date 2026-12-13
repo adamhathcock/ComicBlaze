@@ -16,7 +16,6 @@ public partial class Index : IAsyncDisposable
     private BrowserObjectUrlManager? _objectUrls;
     private ComicReadingProgress? _readingProgress;
     private ElementReference _readerElement;
-    private ElementReference _pageViewport;
     private ElementReference _pagesDialog;
     private IJSObjectReference? _readerUi;
     private IJSObjectReference? _readerListeners;
@@ -117,10 +116,10 @@ public partial class Index : IAsyncDisposable
             await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement);
         }
 
-        if (_renderedComicUrl != ComicUrl && _readerUi is not null)
+        if (_renderedComicUrl != ComicUrl && _readerListeners is not null)
         {
             _renderedComicUrl = ComicUrl;
-            await _readerUi.InvokeBrowserVoidAsync("resetPageScroll", _pageViewport);
+            await _readerListeners.InvokeBrowserVoidAsync("resetPage");
         }
     }
 

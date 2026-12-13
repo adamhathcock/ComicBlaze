@@ -3,7 +3,26 @@ export function attach(reader, component) {
     const options = { signal: listeners.signal };
     const openMenu = () => reader.querySelector(".reader-menu[open]");
     const viewport = window.visualViewport;
+    const content = reader.querySelector(".reader-content");
+    let zoom = 1;
     let gesture;
+
+    // Scale only the spread. Its transformed overflow remains natively scrollable.
+    function zoomAt(scale, x, y) {
+        const next = Math.min(5, Math.max(1, scale));
+        const ratio = next / zoom;
+        const left = (content.scrollLeft + x) * ratio - x;
+        const top = (content.scrollTop + y) * ratio - y;
+        zoom = next;
+        content.style.setProperty("--page-zoom", zoom);
+        content.scrollTo(left, top);
+    }
+
+    function resetPage() {
+        gesture = null;
+        zoomAt(1, 0, 0);
+        content.scrollTo(0, 0);
+    }
 
     function closeMenu(menu, restoreFocus) {
         menu.open = false;
@@ -45,12 +64,11 @@ export function attach(reader, component) {
         const pages = event.target.closest(".reader-pages");
         if (!pages || !reader.contains(pages) || !event.isPrimary || event.button !== 0) return;
 
-        const content = pages.closest(".reader-content");
         const touch = event.pointerType === "touch";
         gesture = {
             id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp,
             touch, moved: false,
-            canSwipe: touch && !(viewport?.scale > 1) && content.scrollWidth <= content.clientWidth
+            canSwipe: touch && zoom === 1 && !(viewport?.scale > 1) && content.scrollWidth <= content.clientWidth
         };
     }, options);
 
@@ -113,6 +131,7 @@ export function attach(reader, component) {
         reader.dataset.fullscreenSupported = "";
     }
     reader.addEventListener("click", event => {
+        if (event.target.closest("[data-reader-fit]")) resetPage();
         const menuAction = event.target.closest(".reader-menu-actions :is(button, a)");
         if (menuAction) {
             const menu = menuAction.closest("details");
@@ -127,7 +146,7 @@ export function attach(reader, component) {
         }
     }, options);
 
-    return { detach: () => listeners.abort() };
+    return { resetPage, detach: () => listeners.abort() };
 }
 
 export function focusReader(reader) {
@@ -142,6 +161,3 @@ export function closeDialog(dialog) {
     dialog.close();
 }
 
-export function resetPageScroll(viewport) {
-    viewport.scrollTop = 0;
-}
