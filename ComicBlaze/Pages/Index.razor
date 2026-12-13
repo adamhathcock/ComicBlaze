@@ -32,9 +32,11 @@
                     {
                         <button type="button" class="reader-action" @onclick="Home" disabled="@(CurrentPage.Index == 0)">First page</button>
                         <button type="button" class="reader-action" aria-pressed="@(!_fitWidth ? "true" : "false")"
-                                @onclick="FitPage">Fit page</button>
+                                @onclick="() => SetFitAsync(false)">Fit page</button>
                         <button type="button" class="reader-action" aria-pressed="@(_fitWidth ? "true" : "false")"
-                                @onclick="FitWidth">Fit width</button>
+                                @onclick="() => SetFitAsync(true)">Fit width</button>
+                        <button type="button" class="reader-action" aria-pressed="@(_keepZoom ? "true" : "false")"
+                                @onclick="() => _keepZoom = !_keepZoom">Keep zoom between pages</button>
                         <div class="reader-layout-options" role="group" aria-label="Page layout">
                             <button type="button" class="reader-action" aria-pressed="@(!_twoPages ? "true" : "false")"
                                     @onclick="ShowSinglePage">Single page</button>
@@ -50,7 +52,7 @@
         </nav>
     </header>
 
-    <div @ref="_pageViewport" class="reader-content @(_fitWidth ? "fit-width" : null)">
+    <div class="reader-content @(_fitWidth ? "fit-width" : null)">
         @if (_loadError is not null)
         {
             <div class="eva-alert" data-tone="alert" role="alert">@_loadError</div>

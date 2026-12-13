@@ -22,14 +22,28 @@ formats and extract solid RAR/7z archives sequentially.
 
 This is very much a toy project for Blazor WASM learning.
 
+## Touch controls
+
+| Gesture on the comic | Action |
+| --- | --- |
+| Drag with one finger | Pan wherever the comic extends beyond the screen. |
+| Spread or pinch two fingers | Zoom the comic from 1× to 5× around the point between your fingers. The toolbar stays the same size. |
+| Double-tap | Zoom to 2.5× around the tapped panel, or return to the selected fit if already zoomed in. |
+| Tap the left or right side | Go back or forward. Each side covers 30% of the visible reader, even after panning. |
+| Tap the center | Show or hide the toolbar. The center covers the middle 40%. |
+| Swipe left or right with one finger | Go forward or back when unzoomed and the page fits horizontally. When zoomed, drag to pan instead. |
+| Swipe left or right with two fingers | Go forward or back at any zoom level. Move both fingers together without changing their spacing. |
+
+Page turns reset zoom by default. Enable **More actions → Keep zoom between pages**
+to keep the magnification for the current reading session. Each page starts at
+the top. Choosing **Fit page** or **Fit width** resets the zoom immediately.
+
 ## Reading on iPhone or iPad
 
 Open ComicBlaze in Safari. The app loads online on iOS; imported comics and
 reading progress stay in local browser storage. A previous Home Screen app
 may have a separate library.
 
-Swipe left or tap the right side to go forward. Swipe right or tap the left
-side to go back. Tap the center to hide or show the reader controls.
 Where browser fullscreen isn't available, **More actions → Hide controls**
 hides the reader toolbar. Safari controls its own browser bars.
 

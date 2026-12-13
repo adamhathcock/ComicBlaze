@@ -16,7 +16,6 @@ public partial class Index : IAsyncDisposable
     private BrowserObjectUrlManager? _objectUrls;
     private ComicReadingProgress? _readingProgress;
     private ElementReference _readerElement;
-    private ElementReference _pageViewport;
     private ElementReference _pagesDialog;
     private IJSObjectReference? _readerUi;
     private IJSObjectReference? _readerListeners;
@@ -25,6 +24,7 @@ public partial class Index : IAsyncDisposable
     private bool _showControls = true;
     private bool _focusReader;
     private bool _fitWidth;
+    private bool _keepZoom;
     private bool _twoPages;
     private string? _renderedComicUrl;
     private bool _isLoading;
@@ -117,10 +117,10 @@ public partial class Index : IAsyncDisposable
             await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement);
         }
 
-        if (_renderedComicUrl != ComicUrl && _readerUi is not null)
+        if (_renderedComicUrl != ComicUrl && _readerListeners is not null)
         {
             _renderedComicUrl = ComicUrl;
-            await _readerUi.InvokeBrowserVoidAsync("resetPageScroll", _pageViewport);
+            await _readerListeners.InvokeBrowserVoidAsync("resetPage", _keepZoom && ComicUrl is not null);
         }
     }
 
@@ -336,9 +336,11 @@ public partial class Index : IAsyncDisposable
         await LoadPage(page);
     }
 
-    private void FitPage() => _fitWidth = false;
-
-    private void FitWidth() => _fitWidth = true;
+    private async Task SetFitAsync(bool fitWidth)
+    {
+        _fitWidth = fitWidth;
+        await _readerListeners!.InvokeBrowserVoidAsync("resetPage");
+    }
 
     private Task ShowSinglePage() => SetPageLayoutAsync(twoPages: false);
 
@@ -356,9 +358,33 @@ public partial class Index : IAsyncDisposable
     }
 
     [JSInvokable]
-    public Task ToggleViewerControls()
+    public Task HandleReaderSwipe(double dx, double dy, double elapsedMs)
+    {
+        var distance = Math.Abs(dx);
+        if (elapsedMs >= 800 || distance < 45 || distance <= 1.5 * Math.Abs(dy))
+        {
+            return Task.CompletedTask;
+        }
+
+        return dx < 0 ? Next() : Previous();
+    }
+
+    [JSInvokable]
+    public Task HandleReaderTap(double? touchPosition)
+    {
+        // Mouse and pen clicks toggle the controls anywhere on the page.
+        return touchPosition switch
+        {
+            < 0.3 => Previous(),
+            > 0.7 => Next(),
+            _ => ToggleViewerControls(),
+        };
+    }
+
+    private Task ToggleViewerControls()
     {
         _showControls = !_showControls;
+        _focusReader = !_showControls;
         return InvokeAsync(StateHasChanged);
     }
 
