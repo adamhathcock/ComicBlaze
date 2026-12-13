@@ -579,7 +579,7 @@ comic-cover canvas {
 }
 
 .reader-pages {
-    touch-action: manipulation;
+    touch-action: pan-x pan-y;
     transform-origin: top left;
     transform: scale(var(--page-zoom, 1));
     display: flex;

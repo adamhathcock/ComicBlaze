@@ -6,13 +6,14 @@ export function attach(reader, component) {
     const content = reader.querySelector(".reader-content");
     let zoom = 1;
     let gesture;
+    let pair;
 
     // Scale only the spread. Its transformed overflow remains natively scrollable.
-    function zoomAt(scale, x, y) {
+    function zoomAt(scale, x, y, dx = 0, dy = 0) {
         const next = Math.min(5, Math.max(1, scale));
         const ratio = next / zoom;
-        const left = (content.scrollLeft + x) * ratio - x;
-        const top = (content.scrollTop + y) * ratio - y;
+        const left = (content.scrollLeft + x) * ratio - x - dx;
+        const top = (content.scrollTop + y) * ratio - y - dy;
         zoom = next;
         content.style.setProperty("--page-zoom", zoom);
         content.scrollTo(left, top);
@@ -20,9 +21,39 @@ export function attach(reader, component) {
 
     function resetPage() {
         gesture = null;
+        pair = null;
         zoomAt(1, 0, 0);
         content.scrollTo(0, 0);
     }
+
+    function measurePair([a, b]) {
+        const bounds = content.getBoundingClientRect();
+        return {
+            x: (a.clientX + b.clientX) / 2 - bounds.left,
+            y: (a.clientY + b.clientY) / 2 - bounds.top,
+            distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+        };
+    }
+
+    // Leave single-finger scrolling to the browser, including momentum.
+    const multiTouch = { ...options, passive: false };
+    content.addEventListener("touchstart", event => {
+        pair = null;
+        if (event.touches.length !== 2 || !event.target.closest(".reader-pages")) return;
+        if (event.cancelable) event.preventDefault();
+        gesture = null;
+        pair = measurePair(event.touches);
+    }, multiTouch);
+    content.addEventListener("touchmove", event => {
+        if (!pair || event.touches.length !== 2) return;
+        if (event.cancelable) event.preventDefault();
+        const next = measurePair(event.touches);
+        zoomAt(zoom * next.distance / pair.distance, pair.x, pair.y, next.x - pair.x, next.y - pair.y);
+        pair = next;
+    }, multiTouch);
+    const clearPair = () => { pair = null; };
+    content.addEventListener("touchend", clearPair, options);
+    content.addEventListener("touchcancel", clearPair, options);
 
     function closeMenu(menu, restoreFocus) {
         menu.open = false;
