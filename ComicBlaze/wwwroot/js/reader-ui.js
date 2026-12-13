@@ -90,12 +90,12 @@ export function attach(reader, component) {
         if (!swipe || swipe.anchor) return;
         const dx = swipe.last.x - swipe.start.x;
         const dy = swipe.last.y - swipe.start.y;
-        if (isSwipe(dx, dy, event.timeStamp - swipe.time)) turnPage(dx < 0);
+        handleSwipe(dx, dy, event.timeStamp - swipe.time);
     }, options);
     content.addEventListener("touchcancel", () => { pair = null; }, options);
 
-    function isSwipe(dx, dy, elapsed) {
-        return elapsed < 800 && Math.abs(dx) >= 45 && Math.abs(dx) > 1.5 * Math.abs(dy);
+    function handleSwipe(dx, dy, elapsed) {
+        component.invokeMethodAsync("HandleReaderSwipe", dx, dy, elapsed).catch(console.error);
     }
 
     function closeMenu(menu, restoreFocus) {
@@ -163,11 +163,11 @@ export function attach(reader, component) {
         const dx = point.clientX - start.x;
         const dy = point.clientY - start.y;
         const elapsed = event.timeStamp - start.start;
-        if (start.canSwipe && isSwipe(dx, dy, elapsed)) {
-            turnPage(dx < 0);
+        if (start.moved || Math.hypot(dx, dy) > 8) {
+            if (start.canSwipe) handleSwipe(dx, dy, elapsed);
             return;
         }
-        if (start.moved || Math.hypot(dx, dy) > 8 || elapsed >= 500) return;
+        if (elapsed >= 500) return;
 
         if (!start.touch) {
             handleTap(start);
@@ -193,12 +193,7 @@ export function attach(reader, component) {
         const position = viewport?.scale > 1
             ? (start.x - viewport.offsetLeft) / viewport.width
             : (start.x - bounds.left) / bounds.width;
-        if (start.touch && (position < 0.3 || position > 0.7)) {
-            turnPage(position > 0.7);
-        } else {
-            if (reader.querySelector(".reader-controls :focus-visible")) focusReader(reader);
-            component.invokeMethodAsync("ToggleViewerControls").catch(console.error);
-        }
+        component.invokeMethodAsync("HandleReaderTap", start.touch ? position : null).catch(console.error);
     }
     document.addEventListener("pointerup", event => {
         if (gesture?.id === event.pointerId) finishGesture(event, event);
@@ -208,10 +203,6 @@ export function attach(reader, component) {
     document.addEventListener("touchend", event => {
         if (gesture?.touch) finishGesture(event, event.changedTouches[0]);
     }, { ...options, passive: true });
-    function turnPage(forward) {
-        const key = forward ? "ArrowRight" : "ArrowLeft";
-        reader.querySelector(`[data-reader-key="${key}"]`)?.click();
-    }
     const cancelGesture = () => {
         cancelTap();
         gesture = null;
@@ -229,14 +220,11 @@ export function attach(reader, component) {
         reader.dataset.fullscreenSupported = "";
     }
     reader.addEventListener("click", event => {
-        if (event.target.closest("[data-reader-fit]")) resetPage();
         const menuAction = event.target.closest(".reader-menu-actions :is(button, a)");
         if (menuAction) {
             const menu = menuAction.closest("details");
             // Leave focus on the menu trigger so a native dialog returns to a visible control.
-            const hideControls = menuAction.matches(".reader-hide-controls");
-            closeMenu(menu, !hideControls);
-            if (hideControls) focusReader(reader);
+            closeMenu(menu, !menuAction.matches(".reader-hide-controls"));
         }
         if (event.target.closest("[data-fullscreen]")) {
             const change = document.fullscreenElement ? document.exitFullscreen() : reader.requestFullscreen();
