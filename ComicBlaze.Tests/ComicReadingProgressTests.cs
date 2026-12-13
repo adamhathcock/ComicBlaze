@@ -15,25 +15,29 @@ public sealed class ComicReadingProgressTests
     public async Task ReopeningUsesTheSavedPageForThatComicOnly()
     {
         var storage = new LocalStorage();
-        var progress = new ComicReadingProgress(storage, NullLogger.Instance);
+        var progress = new ComicReadingProgress(storage, NullLogger<ComicReadingProgress>.Instance);
         await progress.SaveAsync("example.cbz/id", 11);
 
-        var reopened = new ComicReadingProgress(storage, NullLogger.Instance);
+        var reopened = new ComicReadingProgress(storage, NullLogger<ComicReadingProgress>.Instance);
         Assert.Equal(11, await reopened.GetPageIndexAsync("example.cbz/id", 12));
-        Assert.Equal(0, await reopened.GetPageIndexAsync("example.cbz/different-id", 12));
-        Assert.Equal(0, await reopened.GetPageIndexAsync("example.cbz/id", 11));
+        Assert.Null(await reopened.GetPageIndexAsync("example.cbz/different-id", 12));
+        Assert.Null(await reopened.GetPageIndexAsync("example.cbz/id", 11));
+        await reopened.SaveAsync("example.cbz/id", 0);
+        Assert.Equal(0, await reopened.GetPageIndexAsync("example.cbz/id", 12));
+        await reopened.ForgetAsync("example.cbz/id");
+        Assert.Null(await reopened.GetPageIndexAsync("example.cbz/id", 12));
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("-1")]
     [InlineData("not a page")]
-    public async Task MissingOrInvalidBookmarksStartAtTheFirstPage(string? bookmark)
+    public async Task MissingOrInvalidBookmarksHaveNoProgress(string? bookmark)
     {
         var storage = new LocalStorage { Values = { ["comic-blaze.bookmark:comic"] = bookmark } };
-        var progress = new ComicReadingProgress(storage, NullLogger.Instance);
+        var progress = new ComicReadingProgress(storage, NullLogger<ComicReadingProgress>.Instance);
 
-        Assert.Equal(0, await progress.GetPageIndexAsync("comic", 80));
+        Assert.Null(await progress.GetPageIndexAsync("comic", 80));
     }
 
     // The fake implements the JS interop interface but never calls a browser.
@@ -61,6 +65,7 @@ public sealed class ComicReadingProgressTests
                     (T)Values.GetValueOrDefault(key)!
                 ),
                 ("localStorage.setItem", [string key, var value]) => Write<T>(key, value),
+                ("localStorage.removeItem", [string key]) => Write<T>(key, null),
                 _ => throw new NotSupportedException(identifier),
             };
         }

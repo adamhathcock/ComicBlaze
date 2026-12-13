@@ -19,7 +19,7 @@
                 }
                 <ComicSummary Comic="comic" />
             </div>
-            <a class="comic-action" data-variant="primary" href="viewer?comic=@Uri.EscapeDataString(comic.Id)">Read</a>
+            <a class="comic-action" data-variant="primary" href="viewer?comic=@Uri.EscapeDataString(comic.Id)">@comic.ReadLabel</a>
         </header>
         @if (comic.Metadata is { } details)
         {

@@ -6,6 +6,11 @@
     @Comic.ExtractedPageCount @(Comic.ExtractedPageCount == 1 ? "page" : "pages") · @FormatBytes(Comic.ArchiveBytes)
     · Added @FormatStoredAt(Comic.StoredAt)
 </p>
+@if (Comic.Bookmark is int index)
+{
+    <p class="eva-readout">Page @(index + 1) of @Comic.Pages.Count</p>
+    <progress class="eva-progress" value="@(index + 1)" max="@Comic.Pages.Count" aria-label="Reading progress"></progress>
+}
 
 @code {
     [Parameter, EditorRequired]

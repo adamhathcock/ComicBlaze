@@ -5,9 +5,9 @@ using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
 
-internal sealed class ComicReadingProgress(IJSRuntime javascript, ILogger logger)
+public sealed class ComicReadingProgress(IJSRuntime javascript, ILogger<ComicReadingProgress> logger)
 {
-    public async ValueTask<int> GetPageIndexAsync(string comicId, int pageCount)
+    public async ValueTask<int?> GetPageIndexAsync(string comicId, int pageCount)
     {
         try
         {
@@ -33,7 +33,19 @@ internal sealed class ComicReadingProgress(IJSRuntime javascript, ILogger logger
             logger.LogWarning(exception, "Unable to read the bookmark for {ComicId}.", comicId);
         }
 
-        return 0;
+        return null;
+    }
+
+    public async Task ForgetAsync(string comicId)
+    {
+        try
+        {
+            await javascript.InvokeVoidAsync("localStorage.removeItem", Key(comicId));
+        }
+        catch (JSException exception)
+        {
+            logger.LogWarning(exception, "Unable to remove the bookmark for {ComicId}.", comicId);
+        }
     }
 
     public async Task SaveAsync(string comicId, int pageIndex)

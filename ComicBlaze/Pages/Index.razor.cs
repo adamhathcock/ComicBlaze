@@ -14,7 +14,6 @@ public partial class Index : IAsyncDisposable
     private readonly ComicPageNavigator _navigator = new();
     private string? _loadError;
     private BrowserObjectUrlManager? _objectUrls;
-    private ComicReadingProgress? _readingProgress;
     private ElementReference _readerElement;
     private ElementReference _pageViewport;
     private ElementReference _pagesDialog;
@@ -72,6 +71,9 @@ public partial class Index : IAsyncDisposable
     }
 
     [Inject]
+    private ComicReadingProgress ReadingProgress { get; set; } = default!;
+
+    [Inject]
     private IJSRuntime JS { get; set; } = default!;
 
     [Inject]
@@ -127,7 +129,6 @@ public partial class Index : IAsyncDisposable
     private async Task InitializeReaderAsync()
     {
         _objectUrls = new BrowserObjectUrlManager(JS);
-        _readingProgress = new ComicReadingProgress(JS, Logger);
         try
         {
             await _objectUrls.InitializeAsync();
@@ -196,7 +197,7 @@ public partial class Index : IAsyncDisposable
     {
         _navigator.PageDisplayed = (reader, page) =>
             reader is OpfsComicReader stored
-                ? _readingProgress!.SaveAsync(stored.Manifest.Id, page.Index)
+                ? ReadingProgress.SaveAsync(stored.Manifest.Id, page.Index)
                 : Task.CompletedTask;
     }
 
@@ -253,7 +254,7 @@ public partial class Index : IAsyncDisposable
             _isLoading = true;
             await InvokeAsync(StateHasChanged);
             reader = await OpfsStorage.OpenAsync(comicId, StorageSettings.LogLevel);
-            var bookmark = await _readingProgress!.GetPageIndexAsync(comicId, reader.Index.Count);
+            var bookmark = reader.Manifest.Bookmark ?? 0;
             if (!IsCurrentOpen(request))
             {
                 return;

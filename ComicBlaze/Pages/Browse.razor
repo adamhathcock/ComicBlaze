@@ -103,12 +103,12 @@
                             <div class="library-actions">
                                 @if (Busy)
                                 {
-                                    <button type="button" class="comic-action" data-variant="primary" disabled>Read</button>
+                                    <button type="button" class="comic-action" data-variant="primary" disabled>@comic.ReadLabel</button>
                                     <button type="button" class="comic-action" disabled>Details</button>
                                 }
                                 else
                                 {
-                                    <a class="comic-action" data-variant="primary" href="@ViewerUrl(comic.Id)">Read</a>
+                                    <a class="comic-action" data-variant="primary" href="@ViewerUrl(comic.Id)">@comic.ReadLabel</a>
                                     <a class="comic-action" href="details?comic=@Uri.EscapeDataString(comic.Id)">Details</a>
                                 }
                                 <button type="button" class="comic-action" data-variant="danger" disabled="@Busy"

@@ -18,6 +18,12 @@ public sealed record StoredComicInfo(
     public bool IsLikelyStandaloneCover => ExtractedPageCount == 1;
 
     [JsonIgnore]
+    public int? Bookmark { get; init; }
+
+    [JsonIgnore]
+    public string ReadLabel => Bookmark is > 0 ? "Resume" : "Read";
+
+    [JsonIgnore]
     public string DisplayName => Metadata?.DisplayName(Name) ?? Name;
 }
 
