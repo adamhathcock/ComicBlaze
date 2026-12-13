@@ -2,6 +2,7 @@ export function attach(reader, component) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     const openMenu = () => reader.querySelector(".reader-menu[open]");
+    const viewport = window.visualViewport;
     let gesture;
 
     function closeMenu(menu, restoreFocus) {
@@ -42,12 +43,14 @@ export function attach(reader, component) {
 
         gesture = null;
         const pages = event.target.closest(".reader-pages");
-        if (!pages || !reader.contains(pages) || !event.isPrimary || event.button !== 0
-            || window.visualViewport?.scale > 1) return;
+        if (!pages || !reader.contains(pages) || !event.isPrimary || event.button !== 0) return;
 
+        const content = pages.closest(".reader-content");
+        const touch = event.pointerType === "touch";
         gesture = {
             id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp,
-            touch: event.pointerType === "touch", moved: false
+            touch, moved: false,
+            canSwipe: touch && !(viewport?.scale > 1) && content.scrollWidth <= content.clientWidth
         };
     }, options);
 
@@ -61,36 +64,50 @@ export function attach(reader, component) {
             gesture.moved = true;
         }
     }, options);
-    document.addEventListener("pointerup", event => {
+    function finishGesture(event, point) {
         const start = gesture;
         gesture = null;
-        if (start?.id !== event.pointerId || window.visualViewport?.scale > 1) return;
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
+        const dx = point.clientX - start.x;
+        const dy = point.clientY - start.y;
         const elapsed = event.timeStamp - start.start;
-        if (start.touch && elapsed < 800 && Math.abs(dx) >= 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        if (start.canSwipe && elapsed < 800 && Math.abs(dx) >= 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
             turnPage(dx < 0);
             return;
         }
         if (start.moved || Math.hypot(dx, dy) > 8 || elapsed >= 500) return;
 
         const bounds = reader.getBoundingClientRect();
-        const position = (start.x - bounds.left) / bounds.width;
+        const position = viewport?.scale > 1
+            ? (start.x - viewport.offsetLeft) / viewport.width
+            : (start.x - bounds.left) / bounds.width;
         if (start.touch && (position < 0.3 || position > 0.7)) {
             turnPage(position > 0.7);
         } else {
             if (reader.querySelector(".reader-controls :focus-visible")) focusReader(reader);
             component.invokeMethodAsync("ToggleViewerControls").catch(console.error);
         }
+    }
+    document.addEventListener("pointerup", event => {
+        if (gesture?.id === event.pointerId) finishGesture(event, event);
     }, options);
+    // Native panning cancels pointer events. A passive touchend still lets us
+    // recognize a swipe when the page had nowhere to scroll.
+    document.addEventListener("touchend", event => {
+        if (gesture?.touch) finishGesture(event, event.changedTouches[0]);
+    }, { ...options, passive: true });
     function turnPage(forward) {
         const key = forward ? "ArrowRight" : "ArrowLeft";
         reader.querySelector(`[data-reader-key="${key}"]`)?.click();
     }
     const cancelGesture = () => { gesture = null; };
-    document.addEventListener("pointercancel", cancelGesture, options);
+    document.addEventListener("pointercancel", () => {
+        if (gesture?.touch) gesture.moved = true;
+        else cancelGesture();
+    }, options);
+    document.addEventListener("touchcancel", cancelGesture, options);
     document.addEventListener("scroll", cancelGesture, { ...options, capture: true });
-    window.visualViewport?.addEventListener("resize", cancelGesture, options);
+    viewport?.addEventListener("scroll", cancelGesture, options);
+    viewport?.addEventListener("resize", cancelGesture, options);
 
     if (document.fullscreenEnabled && reader.requestFullscreen) {
         reader.dataset.fullscreenSupported = "";

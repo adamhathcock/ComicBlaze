@@ -30,6 +30,8 @@ may have a separate library.
 
 Swipe left or tap the right side to go forward. Swipe right or tap the left
 side to go back. Tap the center to hide or show the reader controls.
+When zoomed in, drag with one finger to pan. Tap the sides of the screen
+to turn pages or the center to toggle controls.
 Where browser fullscreen isn't available, **More actions → Hide controls**
 hides the reader toolbar. Safari controls its own browser bars.
 
