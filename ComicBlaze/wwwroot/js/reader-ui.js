@@ -50,18 +50,37 @@ export function attach(reader, component) {
         if (event.cancelable) event.preventDefault();
         cancelTap();
         gesture = null;
-        pair = measurePair(event.touches);
+        const start = measurePair(event.touches);
+        pair = { start, last: start, time: event.timeStamp };
     }, multiTouch);
     content.addEventListener("touchmove", event => {
         if (!pair || event.touches.length !== 2) return;
         if (event.cancelable) event.preventDefault();
         const next = measurePair(event.touches);
-        zoomAt(zoom * next.distance / pair.distance, pair.x, pair.y, next.x - pair.x, next.y - pair.y);
-        pair = next;
+        const { start } = pair;
+        // A change in span commits to a pinch, even if the fingers later move
+        // together horizontally. Parallel swipes must not move the old page.
+        if (pair.anchor || Math.abs(next.distance - start.distance) > Math.max(8, start.distance * 0.08)) {
+            const anchor = pair.anchor ?? start;
+            zoomAt(zoom * next.distance / anchor.distance, anchor.x, anchor.y,
+                next.x - anchor.x, next.y - anchor.y);
+            pair.anchor = next;
+        }
+        pair.last = next;
     }, multiTouch);
-    const clearPair = () => { pair = null; };
-    content.addEventListener("touchend", clearPair, options);
-    content.addEventListener("touchcancel", clearPair, options);
+    content.addEventListener("touchend", event => {
+        const swipe = pair;
+        pair = null;
+        if (!swipe || swipe.anchor) return;
+        const dx = swipe.last.x - swipe.start.x;
+        const dy = swipe.last.y - swipe.start.y;
+        if (isSwipe(dx, dy, event.timeStamp - swipe.time)) turnPage(dx < 0);
+    }, options);
+    content.addEventListener("touchcancel", () => { pair = null; }, options);
+
+    function isSwipe(dx, dy, elapsed) {
+        return elapsed < 800 && Math.abs(dx) >= 45 && Math.abs(dx) > 1.5 * Math.abs(dy);
+    }
 
     function closeMenu(menu, restoreFocus) {
         menu.open = false;
@@ -128,7 +147,7 @@ export function attach(reader, component) {
         const dx = point.clientX - start.x;
         const dy = point.clientY - start.y;
         const elapsed = event.timeStamp - start.start;
-        if (start.canSwipe && elapsed < 800 && Math.abs(dx) >= 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        if (start.canSwipe && isSwipe(dx, dy, elapsed)) {
             turnPage(dx < 0);
             return;
         }
