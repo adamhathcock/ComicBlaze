@@ -5,7 +5,7 @@
 <main @ref="_readerElement" class="comic-reader" tabindex="-1" aria-label="Comic viewer">
     <header class="reader-controls @(CurrentPage is not null && !_showControls ? "controls-hidden" : null)">
         <nav class="reader-actions" aria-label="Comic controls">
-            <a class="reader-action" href="./" data-reader-key="Escape"
+            <a class="reader-action" href="./" data-reader-key="@(_menuOpen ? null : "Escape")"
                aria-label="Back to library" title="Back to library">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
             </a>
@@ -23,28 +23,35 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
                 </button>
             }
-            <details class="reader-menu">
-                <summary class="reader-action" aria-label="More actions" title="More actions">
+            <details class="reader-menu" open="@_menuOpen">
+                <summary @ref="_menuTrigger" class="reader-action" aria-label="More actions" title="More actions"
+                         data-reader-key="@(_menuOpen ? "Escape" : null)" @onclick="ToggleMenu" @onclick:preventDefault>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
                 </summary>
                 <div class="reader-menu-actions">
                     @if (CurrentPage is not null)
                     {
-                        <button type="button" class="reader-action" @onclick="Home" disabled="@(CurrentPage.Index == 0)">First page</button>
+                        <button type="button" class="reader-action" @onclick="FirstPage" disabled="@(CurrentPage.Index == 0)">First page</button>
                         <button type="button" class="reader-action" aria-pressed="@(!_fitWidth ? "true" : "false")"
                                 @onclick="() => SetFitAsync(false)">Fit page</button>
                         <button type="button" class="reader-action" aria-pressed="@(_fitWidth ? "true" : "false")"
                                 @onclick="() => SetFitAsync(true)">Fit width</button>
                         <button type="button" class="reader-action" aria-pressed="@(_keepZoom ? "true" : "false")"
-                                @onclick="() => _keepZoom = !_keepZoom">Keep zoom between pages</button>
+                                @onclick="ToggleKeepZoom">Keep zoom between pages</button>
                         <div class="reader-layout-options" role="group" aria-label="Page layout">
                             <button type="button" class="reader-action" aria-pressed="@(!_twoPages ? "true" : "false")"
-                                    @onclick="ShowSinglePage">Single page</button>
+                                    @onclick="() => SetPageLayoutAsync(false)">Single page</button>
                             <button type="button" class="reader-action" aria-pressed="@(_twoPages ? "true" : "false")"
-                                    @onclick="ShowTwoPages">Two pages</button>
+                                    @onclick="() => SetPageLayoutAsync(true)">Two pages</button>
                         </div>
-                        <button type="button" class="reader-action reader-fullscreen" data-fullscreen>Toggle browser fullscreen</button>
-                        <button type="button" class="reader-action reader-hide-controls" @onclick="ToggleViewerControls">Hide controls</button>
+                        @if (_fullscreenSupported)
+                        {
+                            <button type="button" class="reader-action" @onclick="ToggleFullscreen">Toggle browser fullscreen</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="reader-action" @onclick="HideControls">Hide controls</button>
+                        }
                     }
                     <ThemePicker />
                 </div>

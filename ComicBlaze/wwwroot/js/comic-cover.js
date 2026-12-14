@@ -18,15 +18,4 @@ customElements.define("comic-cover", class extends HTMLElement {
     }
 });
 
-window.drawComicCover = async (canvas, bytes, type) => {
-    const image = await createImageBitmap(new Blob([bytes], { type }));
-    try {
-        const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
-        const width = image.width * scale;
-        const height = image.height * scale;
-        canvas.getContext("2d").drawImage(image,
-            (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-    } finally {
-        image.close();
-    }
-};
+window.comicCoverContext = canvas => canvas.getContext("2d");

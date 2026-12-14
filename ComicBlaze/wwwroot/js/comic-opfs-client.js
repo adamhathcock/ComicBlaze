@@ -1,132 +1,37 @@
 let worker;
-let nextRequestId = 0;
-const pendingRequests = new Map();
+let rejectRequest;
 
-function createWorker() {
-    if (worker) {
-        return;
-    }
-
-    worker = new Worker(new URL("./comic-opfs-worker.js", import.meta.url), { type: "module" });
-    worker.addEventListener("message", event => {
-        const { id, result, error } = event.data;
-        const request = pendingRequests.get(id);
-        if (!request) {
-            return;
-        }
-
-        pendingRequests.delete(id);
-        if (error) {
-            request.reject(new Error(error));
-        } else {
-            request.resolve(result);
-        }
-    });
-    worker.addEventListener("error", event => {
-        const error = new Error(event.message || "The comic worker stopped unexpectedly.");
-        for (const request of pendingRequests.values()) {
-            request.reject(error);
-        }
-
-        pendingRequests.clear();
-        worker?.terminate();
-        worker = undefined;
-    });
+export function supportsOpfs() {
+    return Boolean(navigator.storage?.getDirectory);
 }
 
-function request(command, args = [], transferables = []) {
-    createWorker();
-    const id = ++nextRequestId;
-    return new Promise((resolve, reject) => {
-        pendingRequests.set(id, { resolve, reject });
-        try {
-            worker.postMessage({ id, command, args }, transferables);
-        } catch (error) {
-            pendingRequests.delete(id);
-            reject(error);
-        }
-    });
-}
+// ComicOpfsStorage sends one request at a time, including during cancellation.
+export async function request(command, args, lockLibrary, logLevel) {
+    worker ??= new Worker(new URL("./comic-opfs-worker.js", import.meta.url), { type: "module" });
+    try {
+        return await new Promise((resolve, reject) => {
+            rejectRequest = reject;
+            worker.onmessage = event => resolve(event.data);
+            worker.onerror = event => dispose(event.message);
+            worker.onmessageerror = () => dispose("Unable to receive the worker response.");
 
-export async function initialize(logLevel) {
-    if (!navigator.storage?.getDirectory) {
-        return { isSupported: false, isPersistent: false, usageBytes: 0, quotaBytes: 0 };
-    }
-
-    return await request("initialize", [logLevel]);
-}
-
-export async function beginImport(fileName, archiveBytes) {
-    return await requestWithArchive("BeginImport", [fileName], archiveBytes);
-}
-
-function requestWithArchive(command, args, archiveBytes) {
-    // JS interop can expose a view over the WASM heap, whose buffer is not transferable.
-    const transferableBytes = new Uint8Array(archiveBytes);
-    return request(command, [...args, transferableBytes], [transferableBytes.buffer]);
-}
-
-export async function openArchive(id, fileName, archiveBytes) {
-    return await requestWithArchive("OpenArchive", [id, fileName], archiveBytes);
-}
-
-export async function getArchivePage(id, index) {
-    return await request("GetArchivePage", [id, index]);
-}
-
-export async function closeArchive(id) {
-    if (worker) {
-        await request("CloseArchive", [id]);
+            // A view over the WASM heap cannot itself be transferred.
+            const transfers = [];
+            const values = args.map(arg => {
+                if (!(arg instanceof Uint8Array)) return arg;
+                const copy = new Uint8Array(arg);
+                transfers.push(copy.buffer);
+                return copy;
+            });
+            worker.postMessage({ command, args: values, lockLibrary, logLevel }, transfers);
+        });
+    } finally {
+        rejectRequest = undefined;
     }
 }
 
-export async function extractImportPage(comicId) {
-    return await request("ExtractImportPage", [comicId]);
-}
-
-export async function completeImport(comicId) {
-    return await request("CompleteImport", [comicId]);
-}
-
-export async function abortImport(comicId) {
-    await request("AbortImport", [comicId]);
-}
-
-export async function openComic(comicId) {
-    return await request("OpenComic", [comicId]);
-}
-
-export async function getPage(comicId, pageIndex) {
-    return await request("GetPage", [comicId, pageIndex]);
-}
-
-export async function listComics() {
-    return await request("ListComics");
-}
-
-export async function deleteComic(comicId) {
-    await request("DeleteComic", [comicId]);
-}
-
-export async function getDiagnostics() {
-    return await request("getDiagnostics");
-}
-
-export async function requestPersistentStorage() {
-    return await navigator.storage.persist();
-}
-
-export async function setLogLevel(logLevel) {
-    await request("setLogLevel", [logLevel]);
-}
-
-export function dispose() {
+export function dispose(message) {
     worker?.terminate();
     worker = undefined;
-    const error = new Error("The comic storage worker was disposed.");
-    for (const request of pendingRequests.values()) {
-        request.reject(error);
-    }
-
-    pendingRequests.clear();
+    rejectRequest?.(new Error(message || "The comic storage worker stopped."));
 }

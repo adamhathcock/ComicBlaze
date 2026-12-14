@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using ComicBlaze.Components;
+using Microsoft.Extensions.Logging;
 
 namespace ComicBlaze.Workers;
 
@@ -14,6 +15,9 @@ namespace ComicBlaze.Workers;
 public static partial class ComicWorkerExports
 {
     private static readonly Dictionary<string, ComicReader> Readers = new(StringComparer.Ordinal);
+
+    [JSExport]
+    public static void SetLogLevel(int level) => ComicWorkerLibrary.LogLevel = (LogLevel)level;
 
     [JSExport]
     public static async Task<string> OpenArchive(string id, string fileName, byte[] bytes)
@@ -45,11 +49,11 @@ public static partial class ComicWorkerExports
     }
 
     [JSExport]
-    public static async Task GetArchivePage(string id, int index)
+    public static async Task<JSObject> GetArchivePage(string id, int index)
     {
         var page = await Readers[id].GetPageByIndex(index)
             ?? throw new ArgumentOutOfRangeException(nameof(index));
-        SetPageBytes(page.Bytes);
+        return AsPageBuffer(page.Bytes);
     }
 
     [JSExport]
@@ -95,7 +99,8 @@ public static partial class ComicWorkerExports
     }
 
     [JSExport]
-    public static Task GetPage(string id, int index) => ComicWorkerLibrary.GetPageAsync(id, index);
+    public static Task<JSObject> GetPage(string id, int index) =>
+        ComicWorkerLibrary.GetPageAsync(id, index);
 
     [JSExport]
     public static async Task<string> ListComics()
@@ -110,8 +115,9 @@ public static partial class ComicWorkerExports
     [JSExport]
     public static Task DeleteComic(string id) => ComicWorkerLibrary.DeleteComicAsync(id);
 
-    [JSImport("setPageBytes", "comic-worker")]
-    private static partial void SetPageBytes(byte[] bytes);
+    // The JS export marshaller supports Task<JSObject>, but not Task<byte[]>.
+    [JSImport("asPageBuffer", "comic-worker")]
+    private static partial JSObject AsPageBuffer(byte[] bytes);
 }
 
 internal sealed record ComicImportPage(string Name, int TotalPages);

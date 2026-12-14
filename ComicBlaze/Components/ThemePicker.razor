@@ -22,7 +22,7 @@
 
         try
         {
-            _theme = await JS.InvokeAsync<string>("comicBlazeTheme.get");
+            _theme = await JS.GetValueAsync<string>("document.documentElement.dataset.theme");
             _ready = true;
             StateHasChanged();
         }
@@ -36,12 +36,13 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("comicBlazeTheme.set", theme);
+            await JS.InvokeVoidAsync("applyComicTheme", theme);
             _theme = theme;
+            await JS.InvokeVoidAsync("localStorage.setItem", "comic-blaze.theme", theme);
         }
         catch (JSException exception)
         {
-            Logger.LogWarning(exception, "Unable to change the theme.");
+            Logger.LogWarning(exception, "Unable to apply or remember the theme.");
         }
     }
 }

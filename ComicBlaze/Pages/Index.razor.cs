@@ -15,6 +15,7 @@ public partial class Index : IAsyncDisposable
     private string? _loadError;
     private BrowserObjectUrlManager? _objectUrls;
     private ElementReference _readerElement;
+    private ElementReference _menuTrigger;
     private ElementReference _pagesDialog;
     private IJSObjectReference? _readerUi;
     private IJSObjectReference? _readerListeners;
@@ -22,6 +23,14 @@ public partial class Index : IAsyncDisposable
     private Task? _initialization;
     private bool _showControls = true;
     private bool _focusReader;
+    private bool _menuOpen;
+    private bool _fullscreenSupported;
+    private readonly ReaderZoom _zoom = new();
+    private ReaderGesture? _gesture;
+    private PendingTap? _pendingTap;
+
+    private sealed record PendingTap(ReaderGesture Gesture, ReaderAction Action);
+
     private bool _fitWidth;
     private bool _keepZoom;
     private bool _twoPages;
@@ -113,16 +122,16 @@ public partial class Index : IAsyncDisposable
         {
             return;
         }
-        if (_focusReader && _readerUi is not null)
+        if (_focusReader)
         {
             _focusReader = false;
-            await _readerUi.InvokeBrowserVoidAsync("focusReader", _readerElement);
+            await _readerElement.FocusAsync(preventScroll: true);
         }
 
         if (_renderedComicUrl != ComicUrl && _readerListeners is not null)
         {
             _renderedComicUrl = ComicUrl;
-            await _readerListeners.InvokeBrowserVoidAsync("resetPage", _keepZoom && ComicUrl is not null);
+            await ResetPageAsync(_keepZoom && ComicUrl is not null);
         }
     }
 
@@ -131,7 +140,6 @@ public partial class Index : IAsyncDisposable
         _objectUrls = new BrowserObjectUrlManager(JS);
         try
         {
-            await _objectUrls.InitializeAsync();
             await StorageSettings.InitializeAsync();
             _readerUi = await JS.ImportModuleAsync("./js/reader-ui.js");
             _readerReference = DotNetObjectReference.Create(this);
@@ -139,6 +147,9 @@ public partial class Index : IAsyncDisposable
                 "attach",
                 _readerElement,
                 _readerReference
+            );
+            _fullscreenSupported = await _readerListeners.GetValueAsync<bool>(
+                "fullscreenSupported"
             );
             ConfigureNavigator();
             _isReady = true;
@@ -337,71 +348,207 @@ public partial class Index : IAsyncDisposable
         await LoadPage(page);
     }
 
+    private async Task ToggleMenu()
+    {
+        if (_menuOpen)
+        {
+            await CloseMenu();
+        }
+        else
+        {
+            _menuOpen = true;
+        }
+    }
+
+    private ValueTask CloseMenu()
+    {
+        _menuOpen = false;
+        return _menuTrigger.FocusAsync(preventScroll: true);
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        try
+        {
+            await _readerUi!.InvokeBrowserVoidAsync("toggleFullscreen", _readerElement);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Unable to toggle fullscreen.");
+        }
+        await CloseMenu();
+    }
+
+    private async Task FirstPage()
+    {
+        await CloseMenu();
+        await Home();
+    }
+
+    private async Task ToggleKeepZoom()
+    {
+        _keepZoom = !_keepZoom;
+        await CloseMenu();
+    }
+
     private async Task SetFitAsync(bool fitWidth)
     {
         _fitWidth = fitWidth;
-        await _readerListeners!.InvokeBrowserVoidAsync("resetPage");
+        await CloseMenu();
+        await ResetPageAsync(keepZoom: false);
     }
 
-    private Task ShowSinglePage() => SetPageLayoutAsync(twoPages: false);
-
-    private Task ShowTwoPages() => SetPageLayoutAsync(twoPages: true);
-
-    private Task SetPageLayoutAsync(bool twoPages)
+    private ValueTask ResetPageAsync(bool keepZoom)
     {
+        CancelGesture();
+        _zoom.Reset(keepZoom);
+        return _readerListeners!.InvokeBrowserVoidAsync("resetPage", _zoom.Scale);
+    }
+
+    private async Task SetPageLayoutAsync(bool twoPages)
+    {
+        await CloseMenu();
         if (_twoPages == twoPages || CurrentPage is not { } page)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         _twoPages = twoPages;
-        return LoadPage(page.Index);
+        await LoadPage(page.Index);
+    }
+
+    private void HideControls()
+    {
+        _menuOpen = false;
+        _showControls = false;
+        _focusReader = true;
     }
 
     [JSInvokable]
-    public Task HandleReaderSwipe(double dx, double dy, double elapsedMs)
+    public void CancelGesture()
     {
-        var distance = Math.Abs(dx);
-        if (elapsedMs >= 800 || distance < 45 || distance <= 1.5 * Math.Abs(dy))
+        _gesture = null;
+        _pendingTap = null;
+    }
+
+    [JSInvokable]
+    public bool StartGesture(
+        bool onPage,
+        double x,
+        double y,
+        double timestamp,
+        bool touch,
+        bool canPan
+    )
+    {
+        if (_menuOpen)
         {
-            return Task.CompletedTask;
+            CancelGesture();
+            _menuOpen = false;
+            StateHasChanged();
+            return false;
         }
 
-        return dx < 0 ? Next() : Previous();
+        if (!onPage || _disposed)
+        {
+            CancelGesture();
+            return false;
+        }
+
+        _gesture = new ReaderGesture(x, y, timestamp, touch, canSwipe: _zoom.Scale == 1 && !canPan);
+        return true;
     }
 
     [JSInvokable]
-    public Task HandleReaderTap(double? touchPosition)
+    public void MoveGesture(double x, double y) => _gesture?.Move(x, y);
+
+    [JSInvokable]
+    public void MarkPan() => _gesture?.MarkMoved();
+
+    [JSInvokable]
+    public async Task FinishGesture(double x, double y, double timestamp, double left, double width)
     {
-        // Mouse and pen clicks toggle the controls anywhere on the page.
-        return touchPosition switch
+        var gesture = _gesture;
+        _gesture = null;
+        if (gesture is null)
         {
-            < 0.3 => Previous(),
-            > 0.7 => Next(),
-            _ => ToggleViewerControls(),
-        };
+            return;
+        }
+
+        var action = gesture.Finish(x, y, timestamp, left, width);
+        if (action == ReaderAction.None || !gesture.IsTouchTap)
+        {
+            await ApplyActionAsync(action);
+            return;
+        }
+
+        var previous = _pendingTap;
+        _pendingTap = null;
+        if (previous is not null && gesture.Near(previous.Gesture))
+        {
+            await _readerListeners!.InvokeBrowserVoidAsync(
+                "applyZoom",
+                _zoom.DoubleTap(gesture.X, gesture.Y)
+            );
+            return;
+        }
+
+        // A second nearby tap zooms instead of following the first tap's page action.
+        var tap = _pendingTap = new PendingTap(gesture, action);
+        if (previous is not null)
+        {
+            await ApplyActionAsync(previous.Action);
+        }
+        await Task.Delay(280);
+        if (ReferenceEquals(_pendingTap, tap))
+        {
+            _pendingTap = null;
+            await ApplyActionAsync(action);
+        }
     }
 
-    private Task ToggleViewerControls()
+    [JSInvokable]
+    public void StartPair(double x1, double y1, double x2, double y2, double timestamp)
     {
-        _showControls = !_showControls;
-        _focusReader = !_showControls;
-        return InvokeAsync(StateHasChanged);
+        CancelGesture();
+        _zoom.Start(x1, y1, x2, y2, timestamp);
+    }
+
+    [JSInvokable]
+    public ZoomChange? MovePair(double x1, double y1, double x2, double y2) =>
+        _zoom.Move(x1, y1, x2, y2);
+
+    [JSInvokable]
+    public Task FinishPair(double timestamp) => ApplyActionAsync(_zoom.Finish(timestamp));
+
+    private Task ApplyActionAsync(ReaderAction action)
+    {
+        switch (action)
+        {
+            case ReaderAction.Next:
+                return Next();
+            case ReaderAction.Previous:
+                return Previous();
+            case ReaderAction.ToggleControls:
+                _showControls = !_showControls;
+                _focusReader = !_showControls;
+                return InvokeAsync(StateHasChanged);
+            default:
+                return Task.CompletedTask;
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        CancelGesture();
         if (_initialization is not null)
         {
             await _initialization;
         }
         await ReplaceCurrentComicAsync(null);
         await _navigator.DisposeAsync();
-        if (_objectUrls is not null)
-        {
-            await _objectUrls.DisposeAsync();
-        }
+        _objectUrls?.Dispose();
 
         if (_readerListeners is not null)
         {

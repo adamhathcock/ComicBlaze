@@ -1,123 +1,48 @@
 export function attach(reader, component) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    const openMenu = () => reader.querySelector(".reader-menu[open]");
-    const viewport = window.visualViewport;
     const content = reader.querySelector(".reader-content");
-    let zoom = 1;
-    let gesture;
-    let pair;
-    let pendingTap;
+    const viewport = window.visualViewport;
+    let pointer;
+    let pair = false;
 
-    function cancelTap() {
-        clearTimeout(pendingTap?.timer);
-        pendingTap = null;
-    }
-
-    // Scale only the spread. Its transformed overflow remains natively scrollable.
-    function zoomAt(scale, x, y, dx = 0, dy = 0) {
-        const next = Math.min(5, Math.max(1, scale));
-        const ratio = next / zoom;
-        const left = (content.scrollLeft + x) * ratio - x - dx;
-        const top = (content.scrollTop + y) * ratio - y - dy;
-        zoom = next;
-        content.style.setProperty("--page-zoom", zoom);
+    function applyZoom(change) {
+        if (!change) return;
+        const bounds = content.getBoundingClientRect();
+        const { scale, ratio, fromX, fromY, toX, toY } = change;
+        const left = (content.scrollLeft + fromX - bounds.left) * ratio - (toX - bounds.left);
+        const top = (content.scrollTop + fromY - bounds.top) * ratio - (toY - bounds.top);
+        content.style.setProperty("--page-zoom", scale);
         content.scrollTo(left, top);
     }
 
-    function resetPage(keepZoom = false) {
-        cancelTap();
-        gesture = null;
-        pair = null;
-        if (!keepZoom) zoomAt(1, 0, 0);
+    function resetPage(scale) {
+        pointer = undefined;
+        pair = false;
+        content.style.setProperty("--page-zoom", scale);
         content.scrollTo(0, 0);
-        if (zoom > 1) {
-            // Skip the enlarged margins around a centered page.
-            const image = content.querySelector(".reader-page");
-            if (!image) return;
-            const align = () => {
-                if (!content.contains(image) || zoom === 1) return;
-                const page = image.getBoundingClientRect();
-                const bounds = content.getBoundingClientRect();
-                const spread = image.closest(".page-spread");
-                const insetX = spread ? 0 : Math.max(0, (bounds.width - page.width) / 2);
-                const insetY = Math.max(0, (bounds.height - page.height) / 2);
-                content.scrollBy(page.left - bounds.left - insetX, page.top - bounds.top - insetY);
-            };
-            if (image.complete) align();
-            else image.addEventListener("load", align, { ...options, once: true });
-        }
-    }
+        if (scale === 1) return;
 
-    function measurePair([a, b]) {
-        const bounds = content.getBoundingClientRect();
-        return {
-            x: (a.clientX + b.clientX) / 2 - bounds.left,
-            y: (a.clientY + b.clientY) / 2 - bounds.top,
-            distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+        // Skip enlarged margins around centered pages once the image has layout.
+        const image = content.querySelector(".reader-page");
+        if (!image) return;
+        const align = () => {
+            if (!content.contains(image) || content.style.getPropertyValue("--page-zoom") !== String(scale)) return;
+            const page = image.getBoundingClientRect();
+            const bounds = content.getBoundingClientRect();
+            const insetX = image.closest(".page-spread") ? 0 : Math.max(0, (bounds.width - page.width) / 2);
+            const insetY = Math.max(0, (bounds.height - page.height) / 2);
+            content.scrollBy(page.left - bounds.left - insetX, page.top - bounds.top - insetY);
         };
+        if (image.complete) align();
+        else image.addEventListener("load", align, { ...options, once: true });
     }
 
-    // Leave single-finger scrolling to the browser, including momentum.
-    const multiTouch = { ...options, passive: false };
-    content.addEventListener("touchstart", event => {
-        pair = null;
-        if (event.touches.length !== 2 || !event.target.closest(".reader-pages")) return;
-        if (event.cancelable) event.preventDefault();
-        cancelTap();
-        gesture = null;
-        const start = measurePair(event.touches);
-        pair = { start, last: start, time: event.timeStamp };
-    }, multiTouch);
-    content.addEventListener("touchmove", event => {
-        if (!pair || event.touches.length !== 2) return;
-        if (event.cancelable) event.preventDefault();
-        const next = measurePair(event.touches);
-        const { start } = pair;
-        // A change in span commits to a pinch, even if the fingers later move
-        // together horizontally. Parallel swipes must not move the old page.
-        if (pair.anchor || Math.abs(next.distance - start.distance) > Math.max(8, start.distance * 0.08)) {
-            const anchor = pair.anchor ?? start;
-            zoomAt(zoom * next.distance / anchor.distance, anchor.x, anchor.y,
-                next.x - anchor.x, next.y - anchor.y);
-            pair.anchor = next;
-        }
-        pair.last = next;
-    }, multiTouch);
-    content.addEventListener("touchend", event => {
-        const swipe = pair;
-        pair = null;
-        if (!swipe || swipe.anchor) return;
-        const dx = swipe.last.x - swipe.start.x;
-        const dy = swipe.last.y - swipe.start.y;
-        handleSwipe(dx, dy, event.timeStamp - swipe.time);
-    }, options);
-    content.addEventListener("touchcancel", () => { pair = null; }, options);
-
-    function handleSwipe(dx, dy, elapsed) {
-        component.invokeMethodAsync("HandleReaderSwipe", dx, dy, elapsed).catch(console.error);
-    }
-
-    function closeMenu(menu, restoreFocus) {
-        menu.open = false;
-        if (restoreFocus) {
-            menu.querySelector("summary").focus();
-        }
-    }
-
+    // Document shortcuts need synchronous preventDefault, even with focus outside the reader.
     document.addEventListener("keydown", event => {
         if (!reader.isConnected || event.defaultPrevented || document.querySelector("dialog[open]")
             || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-            || event.target.closest("input, textarea, select, [contenteditable]")) {
-            return;
-        }
-
-        const menu = openMenu();
-        if (menu && event.key === "Escape") {
-            event.preventDefault();
-            closeMenu(menu, true);
-            return;
-        }
+            || event.target.closest("input, textarea, select, [contenteditable]")) return;
 
         const button = reader.querySelector(`[data-reader-key="${CSS.escape(event.key)}"]`);
         if (button) {
@@ -126,123 +51,83 @@ export function attach(reader, component) {
         }
     }, options);
 
-    document.addEventListener("pointerdown", event => {
-        const menu = openMenu();
-        if (menu && !menu.contains(event.target)) {
-            closeMenu(menu, false);
-            gesture = null;
-            return;
-        }
-
-        gesture = null;
-        const pages = event.target.closest(".reader-pages");
-        if (!pages) cancelTap();
-        if (!pages || !reader.contains(pages) || !event.isPrimary || event.button !== 0) return;
-
-        const touch = event.pointerType === "touch";
-        gesture = {
-            id: event.pointerId, x: event.clientX, y: event.clientY, start: event.timeStamp,
-            touch, moved: false,
-            canSwipe: touch && zoom === 1 && !(viewport?.scale > 1) && content.scrollWidth <= content.clientWidth
-        };
-    }, options);
-
-    document.addEventListener("pointermove", event => {
-        if (gesture?.id !== event.pointerId) return;
-        const dx = Math.abs(event.clientX - gesture.x);
-        const dy = Math.abs(event.clientY - gesture.y);
-        if (dy > 12 && dy > dx) {
-            gesture = null;
-        } else if (Math.hypot(dx, dy) > 8) {
-            gesture.moved = true;
-        }
-    }, options);
-    function finishGesture(event, point) {
-        const start = gesture;
-        gesture = null;
-        const dx = point.clientX - start.x;
-        const dy = point.clientY - start.y;
-        const elapsed = event.timeStamp - start.start;
-        if (start.moved || Math.hypot(dx, dy) > 8) {
-            if (start.canSwipe) handleSwipe(dx, dy, elapsed);
-            return;
-        }
-        if (elapsed >= 500) return;
-
-        if (!start.touch) {
-            handleTap(start);
-            return;
-        }
-        const previous = pendingTap;
-        cancelTap();
-        if (previous && Math.hypot(start.x - previous.x, start.y - previous.y) <= 32) {
-            const bounds = content.getBoundingClientRect();
-            zoomAt(zoom > 1 ? 1 : 2.5, start.x - bounds.left, start.y - bounds.top);
-            return;
-        }
-        if (previous) handleTap(previous);
-        pendingTap = start;
-        start.timer = setTimeout(() => {
-            pendingTap = null;
-            handleTap(start);
-        }, 280);
+    function cancelGesture() {
+        pointer = undefined;
+        component.invokeMethod("CancelGesture");
     }
 
-    function handleTap(start) {
-        const bounds = reader.getBoundingClientRect();
-        const position = viewport?.scale > 1
-            ? (start.x - viewport.offsetLeft) / viewport.width
-            : (start.x - bounds.left) / bounds.width;
-        component.invokeMethodAsync("HandleReaderTap", start.touch ? position : null).catch(console.error);
+    document.addEventListener("pointerdown", event => {
+        if (!reader.contains(event.target) || event.target.closest(".reader-menu")) {
+            cancelGesture();
+            return;
+        }
+        const onPage = !!event.target.closest(".reader-pages") && event.isPrimary && event.button === 0;
+        const canPan = viewport?.scale > 1 || content.scrollWidth > content.clientWidth;
+        const active = component.invokeMethod("StartGesture", onPage, event.clientX, event.clientY,
+            event.timeStamp, event.pointerType === "touch", canPan);
+        pointer = active ? event : undefined;
+    }, options);
+    document.addEventListener("pointermove", event => {
+        if (pointer?.pointerId === event.pointerId) component.invokeMethod("MoveGesture", event.clientX, event.clientY);
+    }, options);
+    function finishGesture(point, time) {
+        pointer = undefined;
+        const { left, width } = viewport?.scale > 1
+            ? { left: viewport.offsetLeft, width: viewport.width }
+            : reader.getBoundingClientRect();
+        component.invokeMethodAsync("FinishGesture", point.clientX, point.clientY, time, left, width).catch(console.error);
     }
     document.addEventListener("pointerup", event => {
-        if (gesture?.id === event.pointerId) finishGesture(event, event);
+        if (pointer?.pointerId === event.pointerId) finishGesture(event, event.timeStamp);
     }, options);
-    // Native panning cancels pointer events. A passive touchend still lets us
-    // recognize a swipe when the page had nowhere to scroll.
-    document.addEventListener("touchend", event => {
-        if (gesture?.touch) finishGesture(event, event.changedTouches[0]);
-    }, { ...options, passive: true });
-    const cancelGesture = () => {
-        cancelTap();
-        gesture = null;
-    };
+    // Native panning cancels pointer events. touchend still reports a swipe if nothing scrolled.
     document.addEventListener("pointercancel", () => {
-        if (gesture?.touch) gesture.moved = true;
+        if (pointer?.pointerType === "touch") component.invokeMethod("MarkPan");
         else cancelGesture();
     }, options);
-    document.addEventListener("touchcancel", cancelGesture, options);
+
+    // Only intercept two fingers; leave one-finger scrolling and momentum to the browser.
+    const multiTouch = { ...options, passive: false };
+    content.addEventListener("touchstart", event => {
+        pair = event.touches.length === 2 && !!event.target.closest(".reader-pages");
+        if (!pair) return;
+        if (event.cancelable) event.preventDefault();
+        pointer = undefined;
+        const [a, b] = event.touches;
+        component.invokeMethod("StartPair", a.clientX, a.clientY, b.clientX, b.clientY, event.timeStamp);
+    }, multiTouch);
+    content.addEventListener("touchmove", event => {
+        if (!pair || event.touches.length !== 2) return;
+        if (event.cancelable) event.preventDefault();
+        const [a, b] = event.touches;
+        applyZoom(component.invokeMethod("MovePair", a.clientX, a.clientY, b.clientX, b.clientY));
+    }, multiTouch);
+    document.addEventListener("touchend", event => {
+        if (pair) {
+            pair = false;
+            component.invokeMethodAsync("FinishPair", event.timeStamp).catch(console.error);
+        } else if (pointer?.pointerType === "touch") {
+            finishGesture(event.changedTouches[0], event.timeStamp);
+        }
+    }, { ...options, passive: true });
+    document.addEventListener("touchcancel", () => {
+        pair = false;
+        cancelGesture();
+    }, options);
     document.addEventListener("scroll", cancelGesture, { ...options, capture: true });
     viewport?.addEventListener("scroll", cancelGesture, options);
     viewport?.addEventListener("resize", cancelGesture, options);
 
-    if (document.fullscreenEnabled && reader.requestFullscreen) {
-        reader.dataset.fullscreenSupported = "";
-    }
-    reader.addEventListener("click", event => {
-        const menuAction = event.target.closest(".reader-menu-actions :is(button, a)");
-        if (menuAction) {
-            const menu = menuAction.closest("details");
-            // Leave focus on the menu trigger so a native dialog returns to a visible control.
-            closeMenu(menu, !menuAction.matches(".reader-hide-controls"));
-        }
-        if (event.target.closest("[data-fullscreen]")) {
-            const change = document.fullscreenElement ? document.exitFullscreen() : reader.requestFullscreen();
-            change.catch(console.warn);
-        }
-    }, options);
-
     return {
+        fullscreenSupported: Boolean(document.fullscreenEnabled && reader.requestFullscreen),
+        applyZoom,
         resetPage,
-        detach() {
-            cancelTap();
-            listeners.abort();
-        }
+        detach: () => listeners.abort()
     };
 }
 
-export function focusReader(reader) {
-    reader.focus({ preventScroll: true });
+export function toggleFullscreen(reader) {
+    return document.fullscreenElement ? document.exitFullscreen() : reader.requestFullscreen();
 }
 
 export function showDialog(dialog) {

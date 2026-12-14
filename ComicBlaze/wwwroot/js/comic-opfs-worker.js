@@ -1,49 +1,40 @@
-let logLevel = 3;
-let commandQueue = Promise.resolve();
-let workerExports;
-// Requests are serialized so a page buffer can be transferred without a JSON round trip.
-let pageBytes;
-let importStorageFailure;
-
-// Separate workers in different tabs can reuse a directory name after deletion.
 const libraryLock = "comic-blaze:library";
-const lockedLibraryCommands = new Set(["AbortImport", "DeleteComic", "GetPage"]);
-const importCommands = new Set(["BeginImport", "ExtractImportPage", "CompleteImport"]);
+let storageError;
 
 async function loadWorkerExports() {
     const { dotnet } = await import("../_framework/dotnet.js");
     const { getAssemblyExports, getConfig, setModuleImports } = await dotnet.create();
     setModuleImports("comic-worker", {
-        async ensureDirectory(path) {
-            await useImportStorage(() => getDirectory(path, true));
+        ensureDirectory: path => getDirectory(path, true).catch(storageFailed),
+        tryCreateDirectory: (path, name) => navigator.locks.request(libraryLock,
+            () => tryCreateDirectory(path, name)).catch(storageFailed),
+        readText: (path, name) => readFile(path, name).then(file => file.text()).catch(ifMissing),
+        asPageBuffer: bytes => bytes,
+        async readPage(path, name) {
+            const file = await readFile(path, name);
+            return new Uint8Array(await file.arrayBuffer());
         },
-        tryCreateDirectory: (path, name) => useImportStorage(() => tryCreateDirectory(path, name)),
-        readText,
-        writeText: (path, name, data) => useImportStorage(() => writeFile(path, name, data)),
-        readPage,
-        writeBytes: (path, name, data) => useImportStorage(() => writeFile(path, name, data)),
+        writeFile: (path, name, data) => writeFile(path, name, data).catch(storageFailed),
         listDirectories,
-        removeDirectory,
-        log,
-        setPageBytes(bytes) {
-            pageBytes = bytes;
-        }
+        async removeDirectory(path, name, ignoreMissing) {
+            const remove = getDirectory(path).then(dir => dir.removeEntry(name, { recursive: true }));
+            await (ignoreMissing ? remove.catch(ifMissing) : remove);
+        },
+        log: (method, message) => console[method](`[Comic Blaze storage worker] ${message}`)
     });
     const exports = await getAssemblyExports(getConfig().mainAssemblyName);
     return exports.ComicBlaze.Workers.ComicWorkerExports;
 }
 
-// Matches Microsoft.Extensions.Logging.LogLevel: Trace=0 through None=6.
-const noneLogLevel = 6;
-const logNames = ["debug", "debug", "info", "warn", "error", "error"];
+function ifMissing(error) {
+    if (error.name !== "NotFoundError") throw error;
+    return null;
+}
 
-function log(level, message, details) {
-    if (logLevel === noneLogLevel || level < logLevel) {
-        return;
-    }
-
-    const logger = console[logNames[level]] || console.log;
-    logger.call(console, `[Comic Blaze storage worker] ${message}`, details || "");
+function storageFailed(error) {
+    // DOMException.name is lost when the exception crosses the .NET boundary.
+    storageError = error.name;
+    throw error;
 }
 
 async function getDirectory(path, create = false) {
@@ -54,46 +45,23 @@ async function getDirectory(path, create = false) {
     return directory;
 }
 
-async function tryCreateDirectory(parentPath, name) {
-    return navigator.locks.request(libraryLock, async () => {
-        const parent = await getDirectory(parentPath, true);
-        try {
-            await parent.getDirectoryHandle(name);
-            return false;
-        } catch (error) {
-            if (error.name === "TypeMismatchError") {
-                return false;
-            }
-            if (error.name !== "NotFoundError") {
-                throw error;
-            }
-        }
-
-        await parent.getDirectoryHandle(name, { create: true });
-        return true;
-    });
+async function tryCreateDirectory(path, name) {
+    const parent = await getDirectory(path, true);
+    try {
+        await parent.getDirectoryHandle(name);
+        return false;
+    } catch (error) {
+        if (error.name === "TypeMismatchError") return false;
+        ifMissing(error);
+    }
+    await parent.getDirectoryHandle(name, { create: true });
+    return true;
 }
 
 async function readFile(path, name) {
     const directory = await getDirectory(path);
     const handle = await directory.getFileHandle(name);
-    return await handle.getFile();
-}
-
-async function readText(path, name) {
-    try {
-        return await (await readFile(path, name)).text();
-    } catch (error) {
-        if (error.name === "NotFoundError") {
-            return null;
-        }
-        throw error;
-    }
-}
-
-async function readPage(path, name) {
-    const file = await readFile(path, name);
-    pageBytes = new Uint8Array(await file.arrayBuffer());
+    return handle.getFile();
 }
 
 async function writeFile(path, name, data) {
@@ -109,108 +77,30 @@ async function writeFile(path, name, data) {
     }
 }
 
-async function useImportStorage(operation) {
-    try {
-        return await operation();
-    } catch (error) {
-        // Preserve OPFS context across the call into .NET, which only returns exception text.
-        importStorageFailure = error.name === "QuotaExceededError" ? "quota" : "unavailable";
-        throw error;
-    }
-}
-
 async function listDirectories(path) {
-    let directory;
-    try {
-        directory = await getDirectory(path);
-    } catch (error) {
-        if (error.name === "NotFoundError") {
-            return "[]";
-        }
-        throw error;
-    }
-
+    const directory = await getDirectory(path).catch(ifMissing);
     const names = [];
-    for await (const [name, handle] of directory.entries()) {
-        if (handle.kind === "directory") {
-            names.push(name);
+    if (directory) {
+        for await (const handle of directory.values()) {
+            if (handle.kind === "directory") names.push(handle.name);
         }
     }
-
     return JSON.stringify(names);
 }
 
-async function removeDirectory(parentPath, name, ignoreMissing) {
+const ready = loadWorkerExports();
+self.onmessage = async ({ data: { command, args, lockLibrary, logLevel } }) => {
     try {
-        const directory = await getDirectory(parentPath);
-        await directory.removeEntry(name, { recursive: true });
+        const exports = await ready;
+        exports.SetLogLevel(logLevel);
+        if (!Object.hasOwn(exports, command)) throw new Error(`Unknown worker command: ${command}`);
+        const run = () => exports[command](...args);
+        const result = await (lockLibrary ? navigator.locks.request(libraryLock, run) : run());
+        const value = typeof result === "string" ? JSON.parse(result) : result;
+        self.postMessage({ value }, value instanceof Uint8Array ? [value.buffer] : []);
     } catch (error) {
-        if (!ignoreMissing || error.name !== "NotFoundError") {
-            throw error;
-        }
-    }
-}
-
-async function getDiagnostics() {
-    const estimate = await navigator.storage.estimate();
-    return {
-        isSupported: Boolean(navigator.storage?.getDirectory),
-        isPersistent: await navigator.storage.persisted(),
-        usageBytes: estimate.usage || 0,
-        quotaBytes: estimate.quota || 0,
-    };
-}
-
-async function dispatch(command, args) {
-    switch (command) {
-        case "initialize":
-            logLevel = args[0];
-            return await getDiagnostics();
-        case "getDiagnostics":
-            return await getDiagnostics();
-        case "setLogLevel":
-            logLevel = args[0];
-            return null;
-    }
-
-    const exports = await (workerExports ??= loadWorkerExports());
-    if (!Object.hasOwn(exports, command)) {
-        throw new Error(`Unknown worker command: ${command}`);
-    }
-
-    const isImport = importCommands.has(command);
-    try {
-        const runCommand = () => exports[command](...args);
-        const result = lockedLibraryCommands.has(command)
-            ? await navigator.locks.request(libraryLock, runCommand)
-            : await runCommand();
-        const value = pageBytes ?? (typeof result === "string" ? JSON.parse(result) : null);
-        return isImport ? { value } : value;
-    } catch (error) {
-        if (isImport && importStorageFailure) {
-            log(4, `Library storage failed during ${command}.`, error);
-            return { storageFailure: importStorageFailure, message: String(error) };
-        }
-        throw error;
+        self.postMessage({ error: error.message || String(error), storageError });
     } finally {
-        pageBytes = undefined;
-        importStorageFailure = undefined;
+        storageError = undefined;
     }
-}
-
-self.addEventListener("message", event => {
-    const { id, command, args } = event.data;
-    commandQueue = commandQueue
-        .then(() => dispatch(command, args))
-        .then(result => {
-            if (result instanceof Uint8Array) {
-                self.postMessage({ id, result }, [result.buffer]);
-            } else {
-                self.postMessage({ id, result });
-            }
-        })
-        .catch(error => {
-            log(4, `Worker command ${command} failed.`, error);
-            self.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
-        });
-});
+};

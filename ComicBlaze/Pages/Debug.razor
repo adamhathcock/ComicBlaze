@@ -112,7 +112,7 @@
         {
             await StorageSettings.SetLogLevelAsync(logLevel);
             _logLevel = logLevel;
-            await OpfsStorage.SetLogLevelAsync(logLevel);
+            OpfsStorage.SetLogLevel(logLevel);
         }
         catch (Exception ex)
         {
