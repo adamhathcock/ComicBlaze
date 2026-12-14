@@ -78,6 +78,9 @@ internal static class ComicMetadataReader
         "PageCount",
     ];
 
+    internal static readonly string[] EditableFields =
+        [.. FieldNames.Where(name => name is not ("Issue" or "PageCount")), "Edition", "Variant", "Release group"];
+
     internal static bool IsComicInfo(IEntry entry) =>
         !entry.IsDirectory
         && string.Equals(

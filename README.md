@@ -7,12 +7,15 @@ dedicated Web Worker.
 
 Choose **Add comics** in the Library to select one or more local archives.
 ComicBlaze imports them one at a time and reports any failures by filename.
-Choose **Read** to open a comic. The viewer restores your
-last page when you reopen the comic.
+Choose **Read** to open a comic. The library and Details show your last
+page. Choose **Resume** to return to it.
 
 The Library uses `ComicInfo.xml` when present, filling gaps from the archive
 filename. **Details** shows the original filename, the source of each field,
-and the extracted files. The reader counts extracted images rather than the
+and the extracted files. Choose **Edit metadata** to correct or add fields,
+then **Save changes**. To undo edits, choose **Restore imported values**
+and save. Edits and bookmarks are specific to each import in this browser
+and are removed when you delete the comic. The reader counts extracted images rather than the
 declared page count. Single-image archives are marked as likely standalone
 covers. Older imports use their filenames and stored images; reimport the
 original archive to read embedded metadata.

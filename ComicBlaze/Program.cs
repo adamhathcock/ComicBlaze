@@ -19,6 +19,8 @@ namespace ComicBlaze
             builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
             builder.Services.AddScoped<ComicStorageSettings>();
+            builder.Services.AddScoped<ComicReadingProgress>();
+            builder.Services.AddScoped<ComicMetadataEdits>();
             builder.Services.AddScoped<ComicOpfsStorage>();
 
             builder.Services.AddTransient(sp => new HttpClient

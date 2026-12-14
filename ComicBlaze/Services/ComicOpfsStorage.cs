@@ -16,9 +16,15 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     private IJSObjectReference? _module;
     private bool _initialized;
 
-    public ComicOpfsStorage(IJSRuntime javascript)
+    private readonly ComicReadingProgress _progress;
+
+    private readonly ComicMetadataEdits _edits;
+
+    public ComicOpfsStorage(IJSRuntime javascript, ComicReadingProgress progress, ComicMetadataEdits edits)
     {
         _javascript = javascript;
+        _progress = progress;
+        _edits = edits;
     }
 
     public bool IsInitialized => _initialized;
@@ -151,7 +157,13 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
             cancellationToken,
             comicId
         );
-        return new OpfsComicReader(this, manifest);
+        return new OpfsComicReader(this, await LoadPersonalDataAsync(manifest));
+    }
+
+    private async ValueTask<StoredComicInfo> LoadPersonalDataAsync(StoredComicInfo comic)
+    {
+        var bookmark = await _progress.GetPageIndexAsync(comic.Id, comic.Pages.Count);
+        return await _edits.LoadAsync(comic with { Bookmark = bookmark });
     }
 
     public async Task<byte[]> GetPageAsync(
@@ -174,12 +186,20 @@ public sealed class ComicOpfsStorage : IAsyncDisposable
     )
     {
         await InitializeAsync(logLevel);
-        return await Module.InvokeBrowserAsync<StoredComicInfo[]>("listComics", cancellationToken);
+        var comics = await Module.InvokeBrowserAsync<StoredComicInfo[]>("listComics", cancellationToken);
+        for (var i = 0; i < comics.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            comics[i] = await LoadPersonalDataAsync(comics[i]);
+        }
+        return comics;
     }
 
     public async Task DeleteAsync(string comicId, CancellationToken cancellationToken = default)
     {
         await Module.InvokeBrowserVoidAsync("deleteComic", cancellationToken, comicId);
+        await _progress.ForgetAsync(comicId);
+        await _edits.ForgetAsync(comicId);
     }
 
     public async Task<ComicStorageDiagnostics> GetDiagnosticsAsync(

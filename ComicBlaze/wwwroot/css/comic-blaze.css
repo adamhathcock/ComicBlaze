@@ -444,7 +444,19 @@ comic-cover canvas {
     justify-items: start;
 }
 
-.eva-field select {
+.metadata-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 12px;
+    margin-block: 16px;
+}
+
+.metadata-fields input, .metadata-fields textarea {
+    width: 100%;
+    min-width: 0;
+}
+
+.eva-field select, .metadata-fields input, .metadata-fields textarea {
     min-width: min(100%, 14rem);
     min-height: 44px;
     padding: 6px 12px;
