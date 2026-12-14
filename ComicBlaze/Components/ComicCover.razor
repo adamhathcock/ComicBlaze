@@ -5,7 +5,7 @@
 @inject ILogger<ComicCover> Logger
 
 <comic-cover @onload="LoadAsync" aria-hidden="true">
-    <canvas @ref="_canvas" width="144" height="216" hidden="@(!_loaded)"></canvas>
+    <canvas @ref="_canvas" width="@CoverWidth" height="@CoverHeight" hidden="@(!_loaded)"></canvas>
     @if (!_loaded)
     {
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -15,6 +15,9 @@
 </comic-cover>
 
 @code {
+    private const int CoverWidth = 144;
+    private const int CoverHeight = 216;
+
     [Parameter, EditorRequired]
     public StoredComicInfo Comic { get; set; } = default!;
 
@@ -30,7 +33,25 @@
             await using var reader = new OpfsComicReader(Storage, Comic);
             if (await reader.GetPageByIndex(0, token) is { } page)
             {
-                await JS.InvokeVoidAsync("drawComicCover", token, _canvas, page.Bytes, page.ContentType);
+                var browser = (IJSInProcessRuntime)JS;
+                using var blob = browser.CreateImageBlob(page.Bytes, page.ContentType);
+                using var image = await JS.InvokeAsync<IJSInProcessObjectReference>("createImageBitmap", blob);
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    var width = image.GetValue<double>("width");
+                    var height = image.GetValue<double>("height");
+                    var scale = Math.Min(CoverWidth / width, CoverHeight / height);
+                    width *= scale;
+                    height *= scale;
+                    using var context = browser.Invoke<IJSInProcessObjectReference>("comicCoverContext", _canvas);
+                    context.InvokeVoid("drawImage", image,
+                        (CoverWidth - width) / 2, (CoverHeight - height) / 2, width, height);
+                }
+                finally
+                {
+                    image.InvokeVoid("close");
+                }
                 _loaded = true;
             }
         }

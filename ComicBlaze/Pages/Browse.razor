@@ -178,30 +178,46 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender && string.IsNullOrWhiteSpace(LegacyComicId))
+        if (!firstRender || !string.IsNullOrWhiteSpace(LegacyComicId))
         {
-            var cancellationToken = _lifetime.Token;
-            await StorageSettings.InitializeAsync();
-            if (!cancellationToken.IsCancellationRequested)
+            return;
+        }
+
+        var token = _lifetime.Token;
+        await StorageSettings.InitializeAsync();
+        if (token.IsCancellationRequested) return;
+        await LoadAsync();
+        if (token.IsCancellationRequested) return;
+        if (Shared is not null)
+        {
+            await ReceiveShareAsync(token);
+        }
+        StateHasChanged();
+    }
+
+    private async Task ReceiveShareAsync(CancellationToken token)
+    {
+        var shareUrl = Navigation.Uri;
+        Navigation.NavigateTo("./", replace: true);
+        try
+        {
+            await using var cache = await JS.InvokeAsync<IJSObjectReference>(
+                "caches.open", $"comicblaze:{Navigation.BaseUri}:shares");
+            await using var response = await cache.InvokeBrowserAsync<IJSObjectReference?>("match", shareUrl)
+                ?? throw new JSException("Shared files unavailable.");
+            try
             {
-                await LoadAsync();
-                if (!cancellationToken.IsCancellationRequested)
-                {
-                    if (Shared is not null)
-                    {
-                        try
-                        {
-                            await JS.InvokeVoidAsync("importSharedComics", cancellationToken, _picker!.Element);
-                        }
-                        catch (JSException ex)
-                        {
-                            Logger.LogWarning(ex, "Unable to receive shared comics.");
-                            _error = "Unable to receive shared files. Choose Add comics to select them again.";
-                        }
-                    }
-                    StateHasChanged();
-                }
+                await JS.InvokeVoidAsync("importSharedComics", token, _picker!.Element, response);
             }
+            finally
+            {
+                await cache.InvokeBrowserVoidAsync("delete", shareUrl);
+            }
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Unable to receive shared comics.");
+            _error = "Unable to receive shared files. Choose Add comics to select them again.";
         }
     }
 

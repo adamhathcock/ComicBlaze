@@ -29,22 +29,13 @@ async function receiveShare(request, scope) {
     return Response.redirect(destination, 303);
 }
 
-async function importSharedComics(input) {
-    const url = new URL(location.href);
-    history.replaceState(history.state, "", document.baseURI);
-    const cache = await caches.open(`comicblaze:${document.baseURI}:shares`);
-    const response = await cache.match(url);
-    if (!response) throw new Error("Shared files unavailable");
-    try {
-        const data = await response.formData();
-        const transfer = new DataTransfer();
-        for (const file of data.getAll("comics")) {
-            if (file instanceof File) transfer.items.add(file);
-        }
-        if (!transfer.files.length) throw new Error("No comic files shared");
-        input.files = transfer.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-    } finally {
-        await cache.delete(url);
+async function importSharedComics(input, response) {
+    const data = await response.formData();
+    const transfer = new DataTransfer();
+    for (const file of data.getAll("comics")) {
+        if (file instanceof File) transfer.items.add(file);
     }
+    if (!transfer.files.length) throw new Error("No comic files shared");
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
 }

@@ -556,11 +556,6 @@ comic-cover canvas {
     gap: 4px;
 }
 
-.comic-reader:not([data-fullscreen-supported]) .reader-fullscreen,
-.comic-reader[data-fullscreen-supported] .reader-hide-controls {
-    display: none;
-}
-
 .controls-hidden:not(:has(:focus-visible, .reader-menu[open])) {
     position: absolute;
     inset: auto 0 0;

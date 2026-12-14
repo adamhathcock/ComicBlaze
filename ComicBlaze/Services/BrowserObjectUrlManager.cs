@@ -5,24 +5,18 @@ using Microsoft.JSInterop;
 
 namespace ComicBlaze.Services;
 
-internal sealed class BrowserObjectUrlManager : IAsyncDisposable
+internal sealed class BrowserObjectUrlManager : IDisposable
 {
-    private readonly IJSRuntime _javascript;
-    private IJSObjectReference? _module;
+    private readonly IJSInProcessRuntime _javascript;
 
     public BrowserObjectUrlManager(IJSRuntime javascript)
     {
-        _javascript = javascript;
+        _javascript = (IJSInProcessRuntime)javascript;
     }
 
     public PageImage? Current { get; private set; }
 
     public PageImage? Facing { get; private set; }
-
-    public async Task InitializeAsync()
-    {
-        _module ??= await _javascript.ImportModuleAsync("./js/object-url.js");
-    }
 
     public async Task<bool> ReplaceAsync(
         ComicReaderPage page,
@@ -84,14 +78,21 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
             return facing;
         }
 
-        var module = _module
-            ?? throw new InvalidOperationException("The browser image loader is not ready.");
-        var url = await module.InvokeBrowserAsync<string>(
-            "createObjectUrl",
-            page.Bytes,
-            page.ContentType
-        );
-        return new PageImage(page, url);
+        PageImage? pending = null;
+        try
+        {
+            using var blob = _javascript.CreateImageBlob(page.Bytes, page.ContentType);
+            pending = new PageImage(page, _javascript.Invoke<string>("URL.createObjectURL", blob));
+            using var image = _javascript.InvokeConstructor("Image");
+            image.SetValue("src", pending.Url);
+            await image.InvokeVoidAsync("decode");
+            return pending;
+        }
+        catch
+        {
+            RevokeIfUnused(pending);
+            throw;
+        }
     }
 
     private void RevokeIfUnused(PageImage? image)
@@ -103,7 +104,7 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
 
         try
         {
-            ((IJSInProcessRuntime)_javascript).InvokeVoid("URL.revokeObjectURL", image.Url);
+            _javascript.InvokeVoid("URL.revokeObjectURL", image.Url);
         }
         catch (JSException exception)
         {
@@ -121,21 +122,7 @@ internal sealed class BrowserObjectUrlManager : IAsyncDisposable
         RevokeIfUnused(facing);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            Clear();
-        }
-        finally
-        {
-            if (_module is not null)
-            {
-                await _module.DisposeAsync();
-                _module = null;
-            }
-        }
-    }
+    public void Dispose() => Clear();
 
     internal sealed record PageImage(ComicReaderPage Page, string Url);
 }

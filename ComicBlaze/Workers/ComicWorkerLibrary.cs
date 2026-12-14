@@ -20,13 +20,15 @@ internal static partial class ComicWorkerLibrary
     private static readonly string[] RootPath = [StorageRoot];
     private static readonly Dictionary<string, PendingImport> Imports = new(StringComparer.Ordinal);
 
+    public static LogLevel LogLevel { get; set; } = LogLevel.Warning;
+
     public static async Task<string> BeginImportAsync(string fileName, byte[] archiveBytes)
     {
         var directoryName = await CreateComicDirectoryAsync(fileName);
         try
         {
             await EnsureDirectory(PagesDirectory(directoryName));
-            Log((int)LogLevel.Information, $"Preparing OPFS storage for {fileName}.");
+            Log(LogLevel.Information, $"Preparing OPFS storage for {fileName}.");
             var importer = await ComicArchiveImporter.OpenAsync(
                 new MemoryStream(archiveBytes, writable: false),
                 fileName
@@ -44,10 +46,7 @@ internal static partial class ComicWorkerLibrary
             }
             catch (Exception error)
             {
-                Log(
-                    (int)LogLevel.Warning,
-                    $"Unable to remove an incomplete import: {error.Message}"
-                );
+                Log(LogLevel.Warning, $"Unable to remove an incomplete import: {error.Message}");
             }
 
             throw;
@@ -100,7 +99,7 @@ internal static partial class ComicWorkerLibrary
         await WriteText(ComicDirectory(GetDirectoryName(id)), ManifestFileName, json);
         Imports.Remove(id);
         Log(
-            (int)LogLevel.Information,
+            LogLevel.Information,
             $"Stored {manifest.ExtractedPageCount} extracted pages for {manifest.Name}."
         );
         return manifest;
@@ -131,17 +130,17 @@ internal static partial class ComicWorkerLibrary
             : throw new InvalidDataException("This comic import is missing or incomplete.");
     }
 
-    public static async Task GetPageAsync(string id, int index)
+    // Keep stored image buffers in the browser so postMessage can transfer them directly.
+    public static async Task<JSObject> GetPageAsync(string id, int index)
     {
         await OpenComicAsync(id);
-        await ReadPage(PagesDirectory(GetDirectoryName(id)), PageFileName(index));
+        return await ReadPage(PagesDirectory(GetDirectoryName(id)), PageFileName(index));
     }
 
     public static async Task<StoredComicInfo[]> ListComicsAsync()
     {
-        var json = await ListDirectories(RootPath);
         var directoryNames = JsonSerializer.Deserialize(
-            json,
+            await ListDirectories(RootPath),
             ComicWorkerJsonContext.Default.StringArray
         ) ?? [];
         var comics = new List<StoredComicInfo>(directoryNames.Length);
@@ -157,7 +156,7 @@ internal static partial class ComicWorkerLibrary
             catch (Exception error)
             {
                 Log(
-                    (int)LogLevel.Warning,
+                    LogLevel.Warning,
                     $"Ignoring unreadable stored comic {directoryName}: {error.Message}"
                 );
             }
@@ -181,7 +180,7 @@ internal static partial class ComicWorkerLibrary
     {
         await OpenComicAsync(id);
         await RemoveDirectory(RootPath, GetDirectoryName(id), ignoreMissing: false);
-        Log((int)LogLevel.Information, $"Deleted stored comic {id}.");
+        Log(LogLevel.Information, $"Deleted stored comic {id}.");
     }
 
     private static async Task<string> CreateComicDirectoryAsync(string fileName)
@@ -250,13 +249,13 @@ internal static partial class ComicWorkerLibrary
     [JSImport("readText", "comic-worker")]
     private static partial Task<string?> ReadText(string[] path, string fileName);
 
-    [JSImport("writeText", "comic-worker")]
+    [JSImport("writeFile", "comic-worker")]
     private static partial Task WriteText(string[] path, string fileName, string text);
 
     [JSImport("readPage", "comic-worker")]
-    private static partial Task ReadPage(string[] path, string fileName);
+    private static partial Task<JSObject> ReadPage(string[] path, string fileName);
 
-    [JSImport("writeBytes", "comic-worker")]
+    [JSImport("writeFile", "comic-worker")]
     private static partial Task WriteBytes(string[] path, string fileName, byte[] bytes);
 
     [JSImport("listDirectories", "comic-worker")]
@@ -269,8 +268,16 @@ internal static partial class ComicWorkerLibrary
         bool ignoreMissing
     );
 
+    private static void Log(LogLevel level, string message)
+    {
+        if (level >= LogLevel)
+        {
+            WriteLog(level == LogLevel.Warning ? "warn" : "info", message);
+        }
+    }
+
     [JSImport("log", "comic-worker")]
-    private static partial void Log(int level, string message);
+    private static partial void WriteLog(string method, string message);
 
     private sealed record PendingImport(
         string Name,

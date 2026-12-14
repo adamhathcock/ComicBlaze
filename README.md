@@ -74,25 +74,26 @@ archive processing and access to the Origin Private File System (OPFS).
 flowchart TD
     subgraph Main["Browser main thread"]
         UI["Blazor UI: file picker, reader, library"]
-        Client["JavaScript worker client"]
-        UI <-->|JS interop| Client
+        Client["C# worker queue: ComicOpfsStorage"]
+        UI <--> Client
     end
 
     subgraph Worker["Dedicated Web Worker"]
-        Queue["JavaScript command queue"]
+        Bridge["JavaScript worker bridge"]
         Runtime[".NET WebAssembly: SharpCompress and library"]
-        Queue <-->|JS interop| Runtime
+        Bridge <-->|JS interop| Runtime
     end
 
     Storage[("OPFS: extracted pages and manifests")]
-    Client -->|postMessage: command and request ID| Queue
-    Queue -->|postMessage: result or image buffer| Client
+    Client -->|postMessage: command and arguments| Bridge
+    Bridge -->|postMessage: result or image buffer| Client
     Runtime <-->|Browser file-system APIs via JS interop| Storage
 ```
 
-The client transfers the selected archive bytes to the worker. The worker
-processes one command at a time and transfers image buffers back as the reader
-requests pages. Blazor displays those images using browser object URLs.
+The C# client sends one command at a time. It waits for each reply even if
+the caller cancels, so the next command never receives a previous result.
+The browser transfers archive and image buffers between threads. Blazor
+displays the images using browser object URLs.
 
 ```mermaid
 sequenceDiagram
@@ -124,6 +125,10 @@ sequenceDiagram
 ```
 
 ## Development
+
+Prefer C# for application behavior, including reader gestures and worker
+commands. Use JavaScript for browser APIs that need a bridge, startup work
+before Blazor loads, and the service worker.
 
 Install the .NET SDK selected by [`global.json`](global.json). To run ComicBlaze
 through the Aspire Blazor Gateway, run these commands from the repository root:
